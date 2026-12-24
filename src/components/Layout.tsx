@@ -66,7 +66,10 @@ export default function Layout() {
       ? [{ to: '/app/attendance', label: 'حضور السبت', icon: 'check' }]
       : []),
     ...(profile.role === 'student'
-      ? [{ to: '/app/note', label: 'النوتة الروحية', icon: 'book' }]
+      ? [
+          { to: '/app/my', label: 'ملفي الدراسي', icon: 'chart' as const },
+          { to: '/app/note', label: 'النوتة الروحية', icon: 'book' as const },
+        ]
       : []),
     ...(can.recordCoursework(profile.role) || profile.role === 'student'
       ? [{ to: '/app/coursework', label: 'أعمال السنة', icon: 'chart' as const }]
