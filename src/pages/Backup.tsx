@@ -1,0 +1,213 @@
+import { useState } from 'react';
+import { useAuth } from '../lib/auth';
+import { useToast } from '../components/Toast';
+import Icon from '../components/Icon';
+import {
+  BACKUP_COLLECTIONS,
+  downloadJson,
+  exportBackup,
+  parseBackup,
+  restoreBackup,
+  type BackupFile,
+  type ExportProgress,
+  type RestoreResult,
+} from '../lib/backup';
+
+/**
+ * النسخ الاحتياطي: تصدير كل البيانات في ملف JSON، واسترجاع ملف في النظام.
+ * الشاشة للأب الكاهن ومسؤول النظام بس.
+ */
+export default function Backup() {
+  const { profile } = useAuth();
+  const toast = useToast();
+
+  const [exporting, setExporting] = useState(false);
+  const [restoring, setRestoring] = useState(false);
+  const [summary, setSummary] = useState<ExportProgress[]>([]);
+  const [results, setResults] = useState<RestoreResult[]>([]);
+  const [text, setText] = useState('');
+  const [error, setError] = useState<string | null>(null);
+  const [exported, setExported] = useState<BackupFile | null>(null);
+
+  const canUse = profile?.role === 'priest' || profile?.role === 'developer';
+
+  if (!canUse) {
+    return (
+      <div className="empty-state-box">
+        <div className="state-box-icon"><Icon name="lock" size={30} /></div>
+        <h4>الشاشة دي للأب الكاهن ومسؤول النظام</h4>
+        <p>النسخ الاحتياطي والاسترجاع بيتغيروا بيانات النظام كلها.</p>
+      </div>
+    );
+  }
+
+  const doExport = async () => {
+    setExporting(true);
+    setError(null);
+    setSummary([]);
+    try {
+      const { file, summary: sum } = await exportBackup((p) =>
+        setSummary((prev) => [...prev.filter((x) => x.name !== p.name), p]),
+      );
+      setSummary(sum);
+      setExported(file);
+      const stamp = new Date().toISOString().slice(0, 10);
+      downloadJson(file, `khodam-backup-${stamp}.json`);
+      toast.push('اتعملت النسخة الاحتياطية واتنزلت.');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setExporting(false);
+    }
+  };
+
+  const doRestore = async () => {
+    setError(null);
+    setResults([]);
+    let file: BackupFile;
+    try {
+      file = parseBackup(text);
+    } catch (e) {
+      setError((e as Error).message);
+      return;
+    }
+    setRestoring(true);
+    try {
+      const res = await restoreBackup(file, (r) =>
+        setResults((prev) => [...prev.filter((x) => x.name !== r.name), r]),
+      );
+      setResults(res);
+      const failed = res.filter((r) => r.error).length;
+      toast.push(failed ? `خلص الاسترجاع مع ${failed} مجموعة فيها مشاكل.` : 'خلص الاسترجاع.');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setRestoring(false);
+    }
+  };
+
+  const totalExported = summary.reduce((sum, s) => sum + s.count, 0);
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>النسخ الاحتياطي</h1>
+          <p className="sub">
+            تصدير كل بيانات النظام في ملف واحد، واسترجاع ملف نسخة احتياطية.
+          </p>
+        </div>
+      </div>
+
+      <div className="warning-msg">
+        حسابات الدخول (كلمات السر) مش بتنسخ: Firebase مش بيسمح بقراءتها. النسخة بتحتوي مستندات
+        النظام كلها، وبعد الاسترجاع كل مستخدم بيعمل «نسيت كلمة السر» أو بتديله كلمة سر من إدارة الحسابات.
+      </div>
+
+      {error && <div className="danger-msg">{error}</div>}
+
+      <div className="card">
+        <div className="card-title">
+          <Icon name="folder" />
+          تصدير نسخة
+        </div>
+        <div className="gold-line" />
+        <p className="card-note">
+          الملف بيتنزل على جهازك، ومش بيروح لأي سيرفر تاني. عدد المجموعات:{' '}
+          {BACKUP_COLLECTIONS.length}
+          {summary.length > 0 ? ` · إجمالي المستندات: ${totalExported}` : ''}
+        </p>
+        <div className="btn-row" style={{ marginTop: 12 }}>
+          <button className="btn btn-primary" onClick={doExport} disabled={exporting}>
+            {exporting ? 'جاري التصدير…' : 'صدّر نسخة احتياطية'}
+          </button>
+          {exported && (
+            <button
+              className="btn btn-outline"
+              onClick={() => downloadJson(exported, `khodam-backup-${new Date().toISOString().slice(0, 10)}.json`)}
+            >
+              نزّل الملف تاني
+            </button>
+          )}
+        </div>
+        {summary.length > 0 && (
+          <div className="table-wrap" style={{ marginTop: 14 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>المجموعة</th>
+                  <th>عدد المستندات</th>
+                </tr>
+              </thead>
+              <tbody>
+                {summary.map((s) => (
+                  <tr key={s.name}>
+                    <td data-label="المجموعة">{s.label}</td>
+                    <td data-label="عدد المستندات">{s.count}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      <div className="card">
+        <div className="card-title">
+          <Icon name="layers" />
+          استرجاع نسخة
+        </div>
+        <div className="gold-line" />
+        <p className="card-note">
+          الصق محتوى ملف النسخة هنا. المستندات بتتكتب بمعرّفاتها زي ما هي، فأي مستند موجود
+          بنفس المعرّف بيتستبدل بمحتوى النسخة.
+        </p>
+        <div className="form-group" style={{ marginTop: 10 }}>
+          <label>محتوى ملف النسخة (JSON)</label>
+          <textarea
+            dir="ltr"
+            rows={8}
+            value={text}
+            placeholder='{"app":"khodam-system","version":1,"collections":{...}}'
+            onChange={(e) => setText(e.target.value)}
+          />
+        </div>
+        <button
+          className="btn btn-primary"
+          onClick={doRestore}
+          disabled={restoring || text.trim().length === 0}
+        >
+          {restoring ? 'جاري الاسترجاع…' : 'استرجع النسخة'}
+        </button>
+        {results.length > 0 && (
+          <div className="table-wrap" style={{ marginTop: 14 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>المجموعة</th>
+                  <th>اتكتب</th>
+                  <th>الحالة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {results.map((r) => (
+                  <tr key={r.name}>
+                    <td data-label="المجموعة">{r.label}</td>
+                    <td data-label="اتكتب">{r.written}</td>
+                    <td data-label="الحالة">
+                      {r.error ? (
+                        <span className="badge badge-danger">{r.error}</span>
+                      ) : (
+                        <span className="badge badge-success">تمام</span>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </>
+  );
+}

@@ -103,6 +103,7 @@ export default function Layout() {
           ? [{ to: '/app/accounts', label: 'إدارة الحسابات', icon: 'user' as const }]
           : []),
         { to: '/app/setup', label: 'تهيئة النظام', icon: 'layers' },
+        { to: '/app/backup', label: 'النسخ الاحتياطي', icon: 'folder' as const },
         { to: '/app/settings', label: 'الإعدادات', icon: 'settings' },
       ]
     : [];
