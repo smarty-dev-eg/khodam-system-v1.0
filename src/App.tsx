@@ -18,6 +18,8 @@ import Servants from './pages/Servants';
 import ServantEditor from './pages/ServantEditor';
 import Roles from './pages/Roles';
 import Coursework from './pages/Coursework';
+import Exams from './pages/Exams';
+import TermResult from './pages/TermResult';
 import { configError } from './lib/firebase';
 import Icon from './components/Icon';
 
@@ -77,6 +79,8 @@ export default function App() {
         <Route path="servants/:id" element={<ServantEditor />} />
         <Route path="roles" element={<Roles />} />
         <Route path="coursework" element={<Coursework />} />
+        <Route path="exams" element={<Exams />} />
+        <Route path="result" element={<TermResult />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

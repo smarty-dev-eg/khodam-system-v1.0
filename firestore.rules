@@ -208,9 +208,11 @@ service cloud.firestore {
     match /workScores/{id} {
       allow read: if canReadStudent(resource.data.studentId) ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
-      allow create: if (isLeadership() || servantAssigned(request.resource.data.studentId)) &&
+      allow create: if (isLeadership() || isRole('assistant') ||
+        servantAssigned(request.resource.data.studentId)) &&
         request.resource.data.recordedBy == request.auth.uid;
-      allow update: if (isLeadership() || servantAssigned(resource.data.studentId)) &&
+      allow update: if (isLeadership() || isRole('assistant') ||
+        servantAssigned(resource.data.studentId)) &&
         request.resource.data.studentId == resource.data.studentId &&
         request.resource.data.recordedBy == request.auth.uid;
       allow delete: if isRole('developer');
@@ -226,10 +228,20 @@ service cloud.firestore {
       allow write: if isLeadership();
     }
 
+    // درجة المادة = درجة الامتحان بس. نفس شكل workScores: القيادة والمساعد
+    // والخادم المسؤول عن الدارس بيكتبوا، والدارس يقرا درجاته هو بس،
+    // وكل كتابة لازم تحمل الكاتب في recordedBy.
     match /examResults/{id} {
-      allow read: if isLeadership() || isServant() ||
+      allow read: if canReadStudent(resource.data.studentId) ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
-      allow write: if isLeadership();
+      allow create: if (isLeadership() || isRole('assistant') ||
+        servantAssigned(request.resource.data.studentId)) &&
+        request.resource.data.recordedBy == request.auth.uid;
+      allow update: if (isLeadership() || isRole('assistant') ||
+        servantAssigned(resource.data.studentId)) &&
+        request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.recordedBy == request.auth.uid;
+      allow delete: if isRole('developer');
     }
 
     // ---------------- الاعتماد والأهلية ----------------

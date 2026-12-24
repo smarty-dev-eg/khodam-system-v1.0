@@ -119,5 +119,11 @@ export const can = {
   /** أعمال السنة: أمين الخدمة والأب الكاهن والمساعد بيقروا، والكتابة نفسها محكومة بقواعد Firestore. */
   recordCoursework: (r?: Role) =>
     r === 'servant' || r === 'amin' || r === 'assistant' || r === 'priest' || r === 'developer',
+  /** درجات الامتحانات: الكتابة للخادم والأمين والمساعد ومسؤول النظام، والأب الكاهن للقراءة. */
+  recordExams: (r?: Role) =>
+    r === 'servant' || r === 'amin' || r === 'assistant' || r === 'developer',
+  /** النتيجة والأهلية: قراءة للكل، والدارس يشوف نتيجته هو. */
+  viewResults: (r?: Role) =>
+    r === 'servant' || r === 'amin' || r === 'assistant' || r === 'priest' || r === 'developer' || r === 'student',
   editSettings: (r?: Role) => r === 'priest' || r === 'developer',
 };

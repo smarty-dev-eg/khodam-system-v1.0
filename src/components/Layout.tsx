@@ -71,6 +71,12 @@ export default function Layout() {
     ...(can.recordCoursework(profile.role) || profile.role === 'student'
       ? [{ to: '/app/coursework', label: 'أعمال السنة', icon: 'chart' as const }]
       : []),
+    ...(can.recordExams(profile.role) || profile.role === 'priest'
+      ? [{ to: '/app/exams', label: 'درجات الامتحانات', icon: 'clipboard' as const }]
+      : []),
+    ...(can.viewResults(profile.role)
+      ? [{ to: '/app/result', label: 'النتيجة والأهلية', icon: 'chart' as const }]
+      : []),
     ...(can.reviewNotes(profile.role)
       ? [{ to: '/app/review', label: 'مراجعة النوتة', icon: 'search' }]
       : []),

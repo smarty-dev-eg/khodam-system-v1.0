@@ -96,6 +96,26 @@ const COURSEWORK = [
   { id: 's4_2026-T1_lessonPrep', studentId: 's4', termId: '2026-T1', componentKey: 'lessonPrep', score: 44, maxScore: 50, weightPercent: 20, bonus: 1, deduction: 0, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-22T18:10:00Z' },
 ];
 
+const EXAM_RESULTS = [
+  { id: 's1_2026-T1_ritual', studentId: 's1', termId: '2026-T1', subjectKey: 'ritual', mark: 27, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_doctrinal', studentId: 's1', termId: '2026-T1', subjectKey: 'doctrinal', mark: 25, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_churchHistory', studentId: 's1', termId: '2026-T1', subjectKey: 'churchHistory', mark: 24, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_humanDevelopment', studentId: 's1', termId: '2026-T1', subjectKey: 'humanDevelopment', mark: 22, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_psychology', studentId: 's1', termId: '2026-T1', subjectKey: 'psychology', mark: 26, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_bible', studentId: 's1', termId: '2026-T1', subjectKey: 'bible', mark: 29, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_pastoral', studentId: 's1', termId: '2026-T1', subjectKey: 'pastoral', mark: 23, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_comparative', studentId: 's1', termId: '2026-T1', subjectKey: 'comparative', mark: 21, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's2_2026-T1_ritual', studentId: 's2', termId: '2026-T1', subjectKey: 'ritual', mark: 18, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's2_2026-T1_doctrinal', studentId: 's2', termId: '2026-T1', subjectKey: 'doctrinal', mark: 15, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's2_2026-T1_churchHistory', studentId: 's2', termId: '2026-T1', subjectKey: 'churchHistory', mark: 20, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's2_2026-T1_humanDevelopment', studentId: 's2', termId: '2026-T1', subjectKey: 'humanDevelopment', mark: 14, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's2_2026-T1_psychology', studentId: 's2', termId: '2026-T1', subjectKey: 'psychology', mark: 16, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's4_2026-T1_ritual', studentId: 's4', termId: '2026-T1', subjectKey: 'ritual', mark: 29, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's4_2026-T1_doctrinal', studentId: 's4', termId: '2026-T1', subjectKey: 'doctrinal', mark: 28, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's4_2026-T1_churchHistory', studentId: 's4', termId: '2026-T1', subjectKey: 'churchHistory', mark: 27, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's4_2026-T1_humanDevelopment', studentId: 's4', termId: '2026-T1', subjectKey: 'humanDevelopment', mark: 25, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+];
+
 const COLLECTIONS: Record<string, any[]> = {
   users: ACCOUNTS,
   roles: ROLES,
@@ -109,6 +129,7 @@ const COLLECTIONS: Record<string, any[]> = {
   offerings: OFFERINGS,
   spiritualNotes: NOTES,
   workScores: COURSEWORK,
+  examResults: EXAM_RESULTS,
   terms: [{ id: '2026-T1', name: 'الترم الأول ٢٠٢٦', startDate: '2026-07-01', endDate: '2026-12-31' }],
   books: [{ id: 'book-1', number: 1, title: 'الكتاب الأول' }],
 };

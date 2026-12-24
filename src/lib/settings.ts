@@ -53,6 +53,11 @@ export interface Settings {
     entryDaysBack: number;
     items: NoteItem[];
   };
+  /** درجات الامتحانات: مواد المادة الواحدة ودرجاتها العظمى ونسبة النجاح. */
+  exams?: {
+    subjects: { key: string; label: string; maxScore: number; countInTotal: boolean }[];
+    passPercent: number;
+  };
   work: {
     components: WorkComponent[];
     /** سطر منفصل (مش مكوّن): بيتضاف أو بيتخصم بعد مجموع المكوّنات */
