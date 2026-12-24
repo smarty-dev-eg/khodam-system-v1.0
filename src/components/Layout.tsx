@@ -89,6 +89,9 @@ export default function Layout() {
     ...(['amin', 'priest', 'developer'].includes(profile.role)
       ? [{ to: '/app/approvals', label: 'مركز الاعتماد', icon: 'target' as const }]
       : []),
+    ...(profile.role !== 'student'
+      ? [{ to: '/app/reports', label: 'التقارير', icon: 'chart' as const }]
+      : []),
     ...(can.reviewNotes(profile.role)
       ? [{ to: '/app/review', label: 'مراجعة النوتة', icon: 'search' }]
       : []),

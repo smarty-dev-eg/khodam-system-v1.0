@@ -1,0 +1,386 @@
+import { useEffect, useMemo, useState } from 'react';
+import { useAuth } from '../lib/auth';
+import { useSettings } from '../lib/settings';
+import { listAllAttendance, listBatches, listSessions, listStudents, listTerms } from '../lib/data';
+import { listBooks, type BookOption } from '../lib/examSchedule';
+import { computeCoursework, listCourseworkForTerm, type CourseworkScore } from '../lib/coursework';
+import { computeExamSummary, listExamResultsForTerm, resolveExamSettings, type ExamResult } from '../lib/exams';
+import { evaluateTerm, type StudentTermState } from '../lib/eligibility';
+import Icon from '../components/Icon';
+import type { AttendanceRecord, Batch, Student, Term } from '../lib/types';
+
+/**
+ * التقارير: تقرير الترم للدفعة (طباعة أو CSV) وكشف دارس للطباعة.
+ * الشاشة بتحسب من نفس المحرّكات ومفيش فيها أي كتابة.
+ */
+export default function Reports() {
+  const { profile } = useAuth();
+  const { settings } = useSettings();
+
+  const [tab, setTab] = useState<'term' | 'student'>('term');
+  const [terms, setTerms] = useState<Term[]>([]);
+  const [termId, setTermId] = useState('');
+  const [batches, setBatches] = useState<Batch[]>([]);
+  const [batchId, setBatchId] = useState('');
+  const [students, setStudents] = useState<Student[]>([]);
+  const [studentId, setStudentId] = useState('');
+  const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
+  const [coursework, setCoursework] = useState<CourseworkScore[]>([]);
+  const [examResults, setExamResults] = useState<ExamResult[]>([]);
+  const [sessionsPlanned, setSessionsPlanned] = useState(0);
+  const [books, setBooks] = useState<BookOption[]>([]);
+  const [bookId, setBookId] = useState('all');
+  const [sortBy, setSortBy] = useState<'name' | 'exam' | 'attendance'>('name');
+  const [eligFilter, setEligFilter] = useState<'all' | 'eligible' | 'not'>('all');
+  const [loading, setLoading] = useState(true);
+  const [error, setError] = useState<string | null>(null);
+
+  const exam = resolveExamSettings(settings);
+  const isStudent = profile?.role === 'student';
+
+  useEffect(() => {
+    listTerms().then((t) => {
+      setTerms(t);
+      setTermId((prev) => prev || t[0]?.id || '');
+    }).catch(() => undefined);
+    listBooks().then(setBooks).catch(() => undefined);
+    listBatches().then((b) => {
+      setBatches(b);
+      setBatchId((prev) => prev || b[0]?.id || '');
+    }).catch(() => undefined);
+  }, []);
+
+  useEffect(() => {
+    if (!settings || !termId) return;
+    setLoading(true);
+    setError(null);
+    Promise.all([
+      listStudents(),
+      listAllAttendance(),
+      listCourseworkForTerm(termId),
+      listExamResultsForTerm(termId),
+      listSessions(),
+    ])
+      .then(([all, att, work, marks, sessions]) => {
+        setStudents(all);
+        setAttendance(att as unknown as AttendanceRecord[]);
+        setCoursework(work);
+        setExamResults(marks);
+        setSessionsPlanned(sessions.length);
+        setStudentId((prev) => prev || (isStudent ? profile?.linkedId ?? '' : all[0]?.id ?? ''));
+      })
+      .catch((e: Error) => setError(e.message))
+      .finally(() => setLoading(false));
+  }, [settings, termId, isStudent, profile?.linkedId]);
+
+  const pool = useMemo(() => {
+    if (isStudent) return students.filter((s) => s.id === profile?.linkedId);
+    let list = batchId ? students.filter((s) => s.batchId === batchId) : students;
+    if (bookId !== 'all') {
+      const title = books.find((b) => b.id === bookId)?.title;
+      if (title) list = list.filter((s) => s.khodamBook === title);
+    }
+    return list;
+  }, [students, batchId, books, bookId, isStudent, profile?.linkedId]);
+
+  const states = useMemo<StudentTermState[]>(() => {
+    if (!settings) return [];
+    const all = evaluateTerm({
+      settings,
+      students: pool,
+      attendance,
+      sessionsPlanned,
+      coursework,
+      examResults,
+      exam,
+    });
+    const filtered = all.filter((s) =>
+      eligFilter === 'all' ? true : eligFilter === 'eligible' ? s.eligible : !s.eligible,
+    );
+    const sorted = [...filtered];
+    if (sortBy === 'name') sorted.sort((a, b) => a.student.name.localeCompare(b.student.name, 'ar'));
+    if (sortBy === 'exam') sorted.sort((a, b) => (b.examPercent ?? -1) - (a.examPercent ?? -1));
+    if (sortBy === 'attendance') sorted.sort((a, b) => b.attendancePercent - a.attendancePercent);
+    return sorted;
+  }, [settings, pool, attendance, sessionsPlanned, coursework, examResults, exam, sortBy, eligFilter]);
+
+  const selected = states.find((s) => s.student.id === studentId) ?? states[0] ?? null;
+
+  const studentWork = useMemo(() => {
+    if (!settings || !selected) return null;
+    return computeCoursework(settings, coursework.filter((c) => c.studentId === selected.student.id));
+  }, [settings, coursework, selected]);
+
+  const studentExam = useMemo(() => {
+    if (!selected) return null;
+    return computeExamSummary(exam, examResults.filter((r) => r.studentId === selected.student.id));
+  }, [exam, examResults, selected]);
+
+  const exportCsv = () => {
+    const header = ['الدارس', 'الكود', 'الحضور %', 'أعمال السنة %', 'الامتحان %', 'الأهلية', 'النتيجة'];
+    const lines = states.map((s) => [
+      s.student.name,
+      s.student.code,
+      s.attendancePercent,
+      s.courseworkTotal ?? '',
+      s.examPercent ?? '',
+      s.eligible ? 'مؤهل' : 'غير مؤهل',
+      s.result === 'pass' ? 'ناجح' : s.result === 'fail' ? 'راسب' : 'لسه',
+    ]);
+    const csv = [header, ...lines].map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `تقرير-الترم-${termId}.csv`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
+  const termName = terms.find((t) => t.id === termId)?.name ?? '—';
+
+  return (
+    <>
+      <div className="page-head">
+        <div>
+          <h1>التقارير</h1>
+          <p className="sub">{termName} · الأرقام محسوبة من الحضور وأعمال السنة والامتحانات</p>
+        </div>
+        <div className="acts print-actions">
+          <button className="btn btn-outline" onClick={() => window.print()}>
+            <Icon name="folder" size={16} /> طباعة
+          </button>
+          {tab === 'term' && (
+            <button className="btn btn-primary" onClick={exportCsv} disabled={states.length === 0}>
+              تصدير CSV
+            </button>
+          )}
+        </div>
+      </div>
+
+      {!isStudent && (
+        <div className="tabs print-actions" style={{ marginBottom: 12 }}>
+          <button className={tab === 'term' ? 'active' : ''} onClick={() => setTab('term')}>
+            تقرير الترم
+          </button>
+          <button className={tab === 'student' ? 'active' : ''} onClick={() => setTab('student')}>
+            كشف دارس
+          </button>
+        </div>
+      )}
+
+      {!isStudent && (
+        <div className="toolbar print-actions">
+          <div className="toolbar-filters">
+            <select className="filter-select" value={termId} onChange={(e) => setTermId(e.target.value)} aria-label="الترم">
+              {terms.map((t) => (
+                <option key={t.id} value={t.id}>{t.name}</option>
+              ))}
+            </select>
+            <select className="filter-select" value={batchId} onChange={(e) => setBatchId(e.target.value)} aria-label="الدفعة">
+              {batches.map((b) => (
+                <option key={b.id} value={b.id}>{b.name}</option>
+              ))}
+            </select>
+            <select className="filter-select" value={bookId} onChange={(e) => setBookId(e.target.value)} aria-label="الكتاب">
+              <option value="all">كل الكتب</option>
+              {books.map((b) => (
+                <option key={b.id} value={b.id}>{b.title}</option>
+              ))}
+            </select>
+            {tab === 'term' && (
+              <>
+                <select
+                  className="filter-select"
+                  value={sortBy}
+                  onChange={(e) => setSortBy(e.target.value as 'name' | 'exam' | 'attendance')}
+                  aria-label="الترتيب"
+                >
+                  <option value="name">ترتيب بالاسم</option>
+                  <option value="exam">الأعلى مجموع امتحان</option>
+                  <option value="attendance">الأعلى حضور</option>
+                </select>
+                <select
+                  className="filter-select"
+                  value={eligFilter}
+                  onChange={(e) => setEligFilter(e.target.value as 'all' | 'eligible' | 'not')}
+                  aria-label="الأهلية"
+                >
+                  <option value="all">كل الدارسين</option>
+                  <option value="eligible">مؤهل بس</option>
+                  <option value="not">غير مؤهل بس</option>
+                </select>
+              </>
+            )}
+          </div>
+        </div>
+      )}
+
+      {error && <div className="danger-msg">{error}</div>}
+      {loading && (
+        <div className="loading-state-box">
+          <div className="state-box-icon"><Icon name="clock" size={28} /></div>
+          <p>جاري التجميع…</p>
+        </div>
+      )}
+
+      {!loading && tab === 'term' && (
+        <div className="card print-area">
+          <div className="print-head">
+            <div className="print-church">كنيسة السيدة العذراء ومار يوحنا الحبيب، فيصل</div>
+            <div className="print-title">
+              كشف الترم — {termName}
+              {bookId !== 'all' ? ` — ${books.find((b) => b.id === bookId)?.title ?? ''}` : ''}
+              {!isStudent ? ` — ${batches.find((b) => b.id === batchId)?.name ?? ''}` : ''}
+            </div>
+          </div>
+          <div className="card-title">
+            <Icon name="chart" />
+            تقرير الترم — {pool.length} دارس
+          </div>
+          <div className="gold-line" />
+          <div className="table-wrap">
+            <table className="cw-table">
+              <thead>
+                <tr>
+                  <th>الدارس</th>
+                  <th>الحضور</th>
+                  <th>أعمال السنة</th>
+                  <th>الامتحان</th>
+                  <th>الأهلية</th>
+                  <th>النتيجة</th>
+                </tr>
+              </thead>
+              <tbody>
+                {states.map((s) => (
+                  <tr key={s.student.id}>
+                    <td data-label="الدارس">
+                      <div className="staff-name">{s.student.name}</div>
+                      <div className="staff-sub cw-code">{s.student.code}</div>
+                    </td>
+                    <td data-label="الحضور">{s.attendancePercent}٪</td>
+                    <td data-label="أعمال السنة">{s.courseworkTotal === null ? '—' : `${s.courseworkTotal}٪`}</td>
+                    <td data-label="الامتحان">{s.examPercent === null ? '—' : `${s.examPercent}٪`}</td>
+                    <td data-label="الأهلية">
+                      <span className={`badge ${s.eligible ? 'badge-success' : 'badge-danger'}`}>
+                        {s.eligible ? 'مؤهل' : 'غير مؤهل'}
+                      </span>
+                    </td>
+                    <td data-label="النتيجة">
+                      <span className={`badge ${s.result === 'pass' ? 'badge-success' : s.result === 'fail' ? 'badge-danger' : 'badge-warning'}`}>
+                        {s.result === 'pass' ? 'ناجح' : s.result === 'fail' ? 'راسب' : 'لسه'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="print-sign">
+            <span>التاريخ: {new Date().toLocaleDateString('ar-EG')}</span>
+            <span>توقيع أمين الخدمة: ....................</span>
+            <span>توقيع الأب الكاهن: ....................</span>
+          </div>
+        </div>
+      )}
+
+      {!loading && tab === 'student' && (
+        <>
+          {!isStudent && (
+            <div className="toolbar print-actions">
+              <div className="toolbar-filters">
+                <label className="lbl" htmlFor="student">الدارس</label>
+                <select
+                  id="student"
+                  className="filter-select"
+                  value={selected?.student.id ?? ''}
+                  onChange={(e) => setStudentId(e.target.value)}
+                >
+                  {states.map((s) => (
+                    <option key={s.student.id} value={s.student.id}>{s.student.name}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {selected && (
+            <div className="card print-area">
+              <div className="print-head">
+                <div className="print-church">كنيسة السيدة العذراء ومار يوحنا الحبيب، فيصل</div>
+                <div className="print-title">كشف دارس — {selected.student.name} — {termName}</div>
+              </div>
+              <div className="card-title">
+                <Icon name="user" />
+                كشف دارس — {selected.student.name}
+              </div>
+              <div className="gold-line" />
+              <div className="kv">
+                <span className="k">الكود</span>
+                <span className="v">{selected.student.code}</span>
+                <span className="k">الترم</span>
+                <span className="v">{termName}</span>
+                <span className="k">الحضور</span>
+                <span className="v">{selected.attendancePercent}٪</span>
+                <span className="k">أعمال السنة</span>
+                <span className="v">{selected.courseworkTotal === null ? '—' : `${selected.courseworkTotal}٪`}</span>
+                <span className="k">الامتحان</span>
+                <span className="v">{selected.examPercent === null ? '—' : `${selected.examPercent}٪`}</span>
+                <span className="k">الأهلية</span>
+                <span className="v">{selected.eligible ? 'مؤهل' : `غير مؤهل — ${selected.reasons.join(' · ')}`}</span>
+                <span className="k">النتيجة</span>
+                <span className="v">
+                  {selected.result === 'pass' ? 'ناجح' : selected.result === 'fail' ? 'راسب' : 'لسه'}
+                </span>
+              </div>
+
+              {studentWork && studentWork.entered > 0 && (
+                <>
+                  <div className="block-head"><h3>أعمال السنة</h3></div>
+                  <div className="lines">
+                    {studentWork.components.map((c) => (
+                      <div className="line" key={c.key}>
+                        <span>{c.label} ({c.weightPercent}٪)</span>
+                        <b>{c.score === null ? '—' : `${c.score} من ${c.maxScore}`}</b>
+                      </div>
+                    ))}
+                    <div className="line">
+                      <span>المجموع بعد البونص/الخصم</span>
+                      <b>{studentWork.final}٪</b>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {studentExam && studentExam.entered > 0 && (
+                <>
+                  <div className="block-head"><h3>درجات الامتحانات</h3></div>
+                  <div className="lines">
+                    {studentExam.rows.map((r) => (
+                      <div className="line" key={r.key}>
+                        <span>{r.label}</span>
+                        <b>{r.mark === null ? '—' : `${r.mark} من ${r.maxScore}`}</b>
+                      </div>
+                    ))}
+                    <div className="line">
+                      <span>مجموع الامتحان</span>
+                      <b>{studentExam.obtained} من {studentExam.available} — {studentExam.percent}٪</b>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              <div className="print-sign">
+                <span>التاريخ: {new Date().toLocaleDateString('ar-EG')}</span>
+                <span>توقيع أمين الخدمة: ....................</span>
+                <span>توقيع الأب الكاهن: ....................</span>
+              </div>
+            </div>
+          )}
+        </>
+      )}
+    </>
+  );
+}

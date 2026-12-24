@@ -82,3 +82,27 @@ input[type='date'] { min-height: 44px; }
 .stale-check { display: inline-flex; align-items: center; gap: 6px; font-size: 11.5px; font-weight: 700; }
 .req-table .stale-warn { max-width: 100%; }
 .req-table .stale-check { white-space: nowrap; }
+
+/* ---- طباعة التقارير: ورقة A4 نضيفة من غير شل ولا أزرار ---- */
+.print-head, .print-sign { display: none; }
+.print-head .print-church { font-size: 15pt; font-weight: 800; color: #0B1F3A; }
+.print-head .print-title { font-size: 12pt; font-weight: 700; margin-top: 4pt; }
+.print-sign { justify-content: space-between; gap: 16pt; margin-top: 18pt; font-size: 11pt; }
+
+@media print {
+  @page { size: A4; margin: 14mm; }
+  .appbar, .sidebar, .mobile-nav, .toolbar, .page-head .acts, .btn, .btn-icon,
+  .tabs, .toast-container, .footnote, .pwa-banner, .fb-status { display: none !important; }
+  body, .app-layout, main.container { display: block !important; padding: 0 !important; margin: 0 !important; width: 100% !important; }
+  .card { box-shadow: none !important; border: 0 !important; padding: 0 !important; break-inside: avoid; }
+  .card-title { display: none !important; }
+  .gold-line { display: none !important; }
+  .print-head { display: block !important; text-align: center; margin-bottom: 10pt; }
+  .print-sign { display: flex !important; }
+  .table-wrap { overflow: visible !important; }
+  table { width: 100% !important; border-collapse: collapse !important; }
+  thead th { background: #0B1F3A !important; color: #fff !important; padding: 6pt !important; font-size: 10pt !important; white-space: normal !important; }
+  tbody td { border-bottom: 1px solid #ccc !important; padding: 5pt !important; font-size: 10pt !important; }
+  .badge { border: 1px solid #999 !important; background: transparent !important; color: #000 !important; }
+  .kv .k, .kv .v, .lines .line { font-size: 10.5pt !important; }
+}
