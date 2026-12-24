@@ -17,6 +17,7 @@ import Accounts from './pages/Accounts';
 import Servants from './pages/Servants';
 import ServantEditor from './pages/ServantEditor';
 import Roles from './pages/Roles';
+import Coursework from './pages/Coursework';
 import { configError } from './lib/firebase';
 import Icon from './components/Icon';
 
@@ -75,6 +76,7 @@ export default function App() {
         <Route path="servants/new" element={<ServantEditor />} />
         <Route path="servants/:id" element={<ServantEditor />} />
         <Route path="roles" element={<Roles />} />
+        <Route path="coursework" element={<Coursework />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

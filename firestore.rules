@@ -200,11 +200,19 @@ service cloud.firestore {
       allow delete: if isRole('developer');
     }
 
-    // ---------------- أعمال السنة والامتحانات ----------------
+    // ---------------- أعمال السنة ----------------
+    // درجة بند واحد لكل دارس في الترم. القراءة: القيادة والخادم المسؤول،
+    // والدارس يقرا درجاته هو بس. الكتابة: أمين الخدمة/الأب الكاهن/مسؤول النظام،
+    // أو الخادم المسؤول عن الدارس ده بالتحديد — وممنوع أي حد تاني يكتب.
+    // كل كتابة لازم تحمل الكاتب: recordedBy == uid صاحب الطلب.
     match /workScores/{id} {
       allow read: if canReadStudent(resource.data.studentId) ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
-      allow write: if isLeadership() || servantAssigned(resource.data.studentId);
+      allow create: if (isLeadership() || servantAssigned(request.resource.data.studentId)) &&
+        request.resource.data.recordedBy == request.auth.uid;
+      allow update: if (isLeadership() || servantAssigned(resource.data.studentId)) &&
+        request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.recordedBy == request.auth.uid;
       allow delete: if isRole('developer');
     }
 

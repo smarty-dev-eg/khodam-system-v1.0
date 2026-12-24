@@ -116,5 +116,8 @@ export const can = {
   recordAttendance: (r?: Role) => r === 'servant' || r === 'amin' || r === 'assistant' || r === 'developer',
   reviewNotes: (r?: Role) => r === 'servant' || r === 'amin' || r === 'assistant' || r === 'developer',
   writeNote: (r?: Role) => r === 'student',
+  /** أعمال السنة: أمين الخدمة والأب الكاهن والمساعد بيقروا، والكتابة نفسها محكومة بقواعد Firestore. */
+  recordCoursework: (r?: Role) =>
+    r === 'servant' || r === 'amin' || r === 'assistant' || r === 'priest' || r === 'developer',
   editSettings: (r?: Role) => r === 'priest' || r === 'developer',
 };

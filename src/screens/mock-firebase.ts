@@ -81,6 +81,21 @@ const ACCOUNTS = [
   { id: 'u-old', name: 'كيرلس عماد', email: 'kirollos@example.com', role: 'student', status: 'suspended', linkedId: 's3' },
 ];
 
+const COURSEWORK = [
+  { id: 's1_2026-T1_bible', studentId: 's1', termId: '2026-T1', componentKey: 'bible', score: 95, maxScore: 100, weightPercent: 20, bonus: 2, deduction: 0, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-21T18:40:00Z' },
+  { id: 's1_2026-T1_curriculum', studentId: 's1', termId: '2026-T1', componentKey: 'curriculum', score: 88, maxScore: 100, weightPercent: 20, bonus: 2, deduction: 0, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-21T18:40:00Z' },
+  { id: 's1_2026-T1_lessonPrep', studentId: 's1', termId: '2026-T1', componentKey: 'lessonPrep', score: 47, maxScore: 50, weightPercent: 20, bonus: 2, deduction: 0, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-21T18:40:00Z' },
+  { id: 's1_2026-T1_psalms', studentId: 's1', termId: '2026-T1', componentKey: 'psalms', score: 80, maxScore: 100, weightPercent: 20, bonus: 2, deduction: 0, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-21T18:40:00Z' },
+  { id: 's1_2026-T1_coptic', studentId: 's1', termId: '2026-T1', componentKey: 'coptic', score: 90, maxScore: 100, weightPercent: 20, bonus: 2, deduction: 0, recordedBy: 'u-amin', recordedByName: 'مينا فايز', updatedAt: '2026-12-22T19:05:00Z' },
+  { id: 's2_2026-T1_bible', studentId: 's2', termId: '2026-T1', componentKey: 'bible', score: 72, maxScore: 100, weightPercent: 20, bonus: 0, deduction: 1, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-21T18:42:00Z' },
+  { id: 's2_2026-T1_curriculum', studentId: 's2', termId: '2026-T1', componentKey: 'curriculum', score: 65, maxScore: 100, weightPercent: 20, bonus: 0, deduction: 1, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-21T18:42:00Z' },
+  { id: 's2_2026-T1_lessonPrep', studentId: 's2', termId: '2026-T1', componentKey: 'lessonPrep', score: 38, maxScore: 50, weightPercent: 20, bonus: 0, deduction: 1, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-21T18:42:00Z' },
+  { id: 's2_2026-T1_psalms', studentId: 's2', termId: '2026-T1', componentKey: 'psalms', score: 60, maxScore: 100, weightPercent: 20, bonus: 0, deduction: 1, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-21T18:42:00Z' },
+  { id: 's4_2026-T1_bible', studentId: 's4', termId: '2026-T1', componentKey: 'bible', score: 98, maxScore: 100, weightPercent: 20, bonus: 1, deduction: 0, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-22T18:10:00Z' },
+  { id: 's4_2026-T1_curriculum', studentId: 's4', termId: '2026-T1', componentKey: 'curriculum', score: 94, maxScore: 100, weightPercent: 20, bonus: 1, deduction: 0, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-22T18:10:00Z' },
+  { id: 's4_2026-T1_lessonPrep', studentId: 's4', termId: '2026-T1', componentKey: 'lessonPrep', score: 44, maxScore: 50, weightPercent: 20, bonus: 1, deduction: 0, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-22T18:10:00Z' },
+];
+
 const COLLECTIONS: Record<string, any[]> = {
   users: ACCOUNTS,
   roles: ROLES,
@@ -93,6 +108,7 @@ const COLLECTIONS: Record<string, any[]> = {
   sessions: SESSIONS,
   offerings: OFFERINGS,
   spiritualNotes: NOTES,
+  workScores: COURSEWORK,
   terms: [{ id: '2026-T1', name: 'الترم الأول ٢٠٢٦', startDate: '2026-07-01', endDate: '2026-12-31' }],
   books: [{ id: 'book-1', number: 1, title: 'الكتاب الأول' }],
 };

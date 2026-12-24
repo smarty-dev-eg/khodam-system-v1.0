@@ -68,6 +68,9 @@ export default function Layout() {
     ...(profile.role === 'student'
       ? [{ to: '/app/note', label: 'النوتة الروحية', icon: 'book' }]
       : []),
+    ...(can.recordCoursework(profile.role) || profile.role === 'student'
+      ? [{ to: '/app/coursework', label: 'أعمال السنة', icon: 'chart' as const }]
+      : []),
     ...(can.reviewNotes(profile.role)
       ? [{ to: '/app/review', label: 'مراجعة النوتة', icon: 'search' }]
       : []),
