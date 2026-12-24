@@ -66,6 +66,14 @@ export async function listApprovedSchedules(): Promise<ExamScheduleDoc[]> {
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ExamScheduleDoc, 'id'>) }));
 }
 
+/** كل المسودات المنتظرة اعتماد، في أي ترم أو كتاب. */
+export async function listPendingDrafts(): Promise<ExamScheduleDoc[]> {
+  const snap = await getDocs(query(collection(db, 'examSchedules'), where('status', '==', 'draft')));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Omit<ExamScheduleDoc, 'id'>) }))
+    .sort((a, b) => `${a.termId}${a.bookId}${a.version}`.localeCompare(`${b.termId}${b.bookId}${b.version}`));
+}
+
 export function latestByStatus(
   rows: ExamScheduleDoc[],
   bookId: string,

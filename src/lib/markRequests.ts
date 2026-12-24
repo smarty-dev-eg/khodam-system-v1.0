@@ -42,6 +42,29 @@ export async function listPendingRequests(): Promise<MarkRequest[]> {
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MarkRequest, 'id'>) }));
 }
 
+export interface AuditEntry {
+  id: string;
+  action: string;
+  studentId?: string;
+  subjectKey?: string;
+  oldMark?: number | null;
+  newMark?: number;
+  currentMarkAtDecision?: number | null;
+  requestedByName?: string;
+  decidedByName?: string;
+  note?: string;
+  at?: unknown;
+}
+
+/** آخر القرارات المسجلة في سجل الأحداث. */
+export async function listRecentAudit(limitCount = 20): Promise<AuditEntry[]> {
+  const snap = await getDocs(collection(db, 'auditLog'));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Omit<AuditEntry, 'id'>) }))
+    .sort((a, b) => String(b.at ?? '').localeCompare(String(a.at ?? '')))
+    .slice(0, limitCount);
+}
+
 export async function submitMarkRequest(
   input: {
     studentId: string;

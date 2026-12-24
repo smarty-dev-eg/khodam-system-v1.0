@@ -24,6 +24,7 @@ import ExamSchedule from './pages/ExamSchedule';
 import MarkRequests from './pages/MarkRequests';
 import MyRecord from './pages/MyRecord';
 import Backup from './pages/Backup';
+import ApprovalCenter from './pages/ApprovalCenter';
 import { configError } from './lib/firebase';
 import Icon from './components/Icon';
 
@@ -89,6 +90,7 @@ export default function App() {
         <Route path="requests" element={<MarkRequests />} />
         <Route path="my" element={<MyRecord />} />
         <Route path="backup" element={<Backup />} />
+        <Route path="approvals" element={<ApprovalCenter />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
