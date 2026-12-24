@@ -97,23 +97,60 @@ const COURSEWORK = [
 ];
 
 const EXAM_RESULTS = [
-  { id: 's1_2026-T1_ritual', studentId: 's1', termId: '2026-T1', subjectKey: 'ritual', mark: 27, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's1_2026-T1_doctrinal', studentId: 's1', termId: '2026-T1', subjectKey: 'doctrinal', mark: 25, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's1_2026-T1_churchHistory', studentId: 's1', termId: '2026-T1', subjectKey: 'churchHistory', mark: 24, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's1_2026-T1_humanDevelopment', studentId: 's1', termId: '2026-T1', subjectKey: 'humanDevelopment', mark: 22, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's1_2026-T1_psychology', studentId: 's1', termId: '2026-T1', subjectKey: 'psychology', mark: 26, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's1_2026-T1_bible', studentId: 's1', termId: '2026-T1', subjectKey: 'bible', mark: 29, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's1_2026-T1_pastoral', studentId: 's1', termId: '2026-T1', subjectKey: 'pastoral', mark: 23, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's1_2026-T1_comparative', studentId: 's1', termId: '2026-T1', subjectKey: 'comparative', mark: 21, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's2_2026-T1_ritual', studentId: 's2', termId: '2026-T1', subjectKey: 'ritual', mark: 18, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's2_2026-T1_doctrinal', studentId: 's2', termId: '2026-T1', subjectKey: 'doctrinal', mark: 15, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's2_2026-T1_churchHistory', studentId: 's2', termId: '2026-T1', subjectKey: 'churchHistory', mark: 20, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's2_2026-T1_humanDevelopment', studentId: 's2', termId: '2026-T1', subjectKey: 'humanDevelopment', mark: 14, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's2_2026-T1_psychology', studentId: 's2', termId: '2026-T1', subjectKey: 'psychology', mark: 16, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's4_2026-T1_ritual', studentId: 's4', termId: '2026-T1', subjectKey: 'ritual', mark: 29, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's4_2026-T1_doctrinal', studentId: 's4', termId: '2026-T1', subjectKey: 'doctrinal', mark: 28, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's4_2026-T1_churchHistory', studentId: 's4', termId: '2026-T1', subjectKey: 'churchHistory', mark: 27, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
-  { id: 's4_2026-T1_humanDevelopment', studentId: 's4', termId: '2026-T1', subjectKey: 'humanDevelopment', mark: 25, maxMark: 30, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_ritual', studentId: 's1', termId: '2026-T1', subjectKey: 'ritual', mark: 90, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_doctrinal', studentId: 's1', termId: '2026-T1', subjectKey: 'doctrinal', mark: 84, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_churchHistory', studentId: 's1', termId: '2026-T1', subjectKey: 'churchHistory', mark: 80, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_humanDevelopment', studentId: 's1', termId: '2026-T1', subjectKey: 'humanDevelopment', mark: 73, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_psychology', studentId: 's1', termId: '2026-T1', subjectKey: 'psychology', mark: 87, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_bible', studentId: 's1', termId: '2026-T1', subjectKey: 'bible', mark: 97, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_pastoral', studentId: 's1', termId: '2026-T1', subjectKey: 'pastoral', mark: 77, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's1_2026-T1_comparative', studentId: 's1', termId: '2026-T1', subjectKey: 'comparative', mark: 70, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's2_2026-T1_ritual', studentId: 's2', termId: '2026-T1', subjectKey: 'ritual', mark: 60, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's2_2026-T1_doctrinal', studentId: 's2', termId: '2026-T1', subjectKey: 'doctrinal', mark: 50, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's2_2026-T1_churchHistory', studentId: 's2', termId: '2026-T1', subjectKey: 'churchHistory', mark: 67, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's2_2026-T1_humanDevelopment', studentId: 's2', termId: '2026-T1', subjectKey: 'humanDevelopment', mark: 47, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's2_2026-T1_psychology', studentId: 's2', termId: '2026-T1', subjectKey: 'psychology', mark: 53, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's4_2026-T1_ritual', studentId: 's4', termId: '2026-T1', subjectKey: 'ritual', mark: 97, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's4_2026-T1_doctrinal', studentId: 's4', termId: '2026-T1', subjectKey: 'doctrinal', mark: 93, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's4_2026-T1_churchHistory', studentId: 's4', termId: '2026-T1', subjectKey: 'churchHistory', mark: 90, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+  { id: 's4_2026-T1_humanDevelopment', studentId: 's4', termId: '2026-T1', subjectKey: 'humanDevelopment', mark: 83, maxMark: 100, recordedBy: 'u-servant', recordedByName: 'بيشوي سمير', updatedAt: '2026-12-23T17:30:00Z' },
+];
+
+const EXAM_SCHEDULES = [
+  {
+    id: '2026-T1_book-1_v1', termId: '2026-T1', bookId: 'book-1', version: 1, status: 'approved',
+    days: [
+      { date: '2027-01-09', sittings: [
+        { subjectKey: 'bible', subjectLabel: 'كتاب مقدس', time: '18:00', note: 'الكنيسة الكبيرة' },
+        { subjectKey: 'curriculum', subjectLabel: 'لاهوت طقسي', time: '19:30', note: '' },
+      ] },
+      { date: '2027-01-16', sittings: [
+        { subjectKey: 'doctrinal', subjectLabel: 'لاهوت عقيدي', time: '18:00', note: '' },
+      ] },
+    ],
+    createdBy: 'u-amin', createdByName: 'مينا فايز', approvedBy: 'u-priest', approvedByName: 'القمص يوحنا',
+  },
+  {
+    id: '2026-T1_book-1_v2', termId: '2026-T1', bookId: 'book-1', version: 2, status: 'draft',
+    days: [
+      { date: '2027-01-09', sittings: [
+        { subjectKey: 'bible', subjectLabel: 'كتاب مقدس', time: '18:00', note: 'الكنيسة الكبيرة' },
+        { subjectKey: 'curriculum', subjectLabel: 'لاهوت طقسي', time: '19:30', note: '' },
+      ] },
+      { date: '2027-01-16', sittings: [
+        { subjectKey: 'doctrinal', subjectLabel: 'لاهوت عقيدي', time: '18:00', note: '' },
+        { subjectKey: 'psalms', subjectLabel: 'لاهوت رعوي', time: '19:15', note: 'قاعة التسبيح' },
+      ] },
+    ],
+    createdBy: 'u-amin', createdByName: 'مينا فايز',
+  },
+];
+
+const MARK_REQUESTS = [
+  { id: 'req-1', studentId: 's2', studentName: 'أندرو ميلاد', termId: '2026-T1', subjectKey: 'psychology', subjectLabel: 'علم نفس', oldMark: 53, newMark: 63, reason: 'الدرجة في الكشكول ٦٣ واتكتبت ٥٣', status: 'pending', requestedBy: 'u-servant', requestedByName: 'بيشوي سمير' },
+  { id: 'req-2', studentId: 's1', studentName: 'مارك رامي', termId: '2026-T1', subjectKey: 'bible', subjectLabel: 'كتاب مقدس', oldMark: 90, newMark: 97, reason: 'سؤال إضافي مش بيتحسب', status: 'pending', requestedBy: 'u-amin', requestedByName: 'مينا فايز' },
+  { id: 'req-3', studentId: 's4', studentName: 'يوسف نبيل', termId: '2026-T1', subjectKey: 'ritual', subjectLabel: 'لاهوت طقسي', oldMark: 90, newMark: 95, reason: 'تصحيح ورقة تانية', status: 'approved', requestedBy: 'u-servant', requestedByName: 'بيشوي سمير', decidedBy: 'u-priest', decidedByName: 'القمص يوحنا', decisionNote: 'اتأكدت من الورقة' },
+  { id: 'req-4', studentId: 's2', studentName: 'أندرو ميلاد', termId: '2026-T1', subjectKey: 'doctrinal', subjectLabel: 'لاهوت عقيدي', oldMark: 50, newMark: 70, reason: 'الطالب بيقول إنه جاوب سؤالين زيادة', status: 'rejected', requestedBy: 'u-servant', requestedByName: 'بيشوي سمير', decidedBy: 'u-priest', decidedByName: 'القمص يوحنا', decisionNote: 'الورقة متصححة ومفيش سؤال زيادة' },
 ];
 
 const COLLECTIONS: Record<string, any[]> = {
@@ -130,6 +167,8 @@ const COLLECTIONS: Record<string, any[]> = {
   spiritualNotes: NOTES,
   workScores: COURSEWORK,
   examResults: EXAM_RESULTS,
+  examSchedules: EXAM_SCHEDULES,
+  examMarkRequests: MARK_REQUESTS,
   terms: [{ id: '2026-T1', name: 'الترم الأول ٢٠٢٦', startDate: '2026-07-01', endDate: '2026-12-31' }],
   books: [{ id: 'book-1', number: 1, title: 'الكتاب الأول' }],
 };

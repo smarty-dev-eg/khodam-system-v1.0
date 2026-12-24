@@ -1,0 +1,128 @@
+import { addDoc, collection, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
+import { db } from './firebase';
+import { examResultId, type ExamSubject } from './exams';
+
+/**
+ * طلبات تعديل درجات الامتحانات.
+ *
+ * الأب الكاهن هو الوحيد اللي بيكتب درجة امتحان. أي حد تاني (خادم، أمين، أمين مساعد)
+ * بيبعت طلب: الدارس + المادة + الدرجة الجديدة + سبب مختصر. مفيش حاجة بتتغير
+ * غير لما الأب الكاهن يعتمد، والاعتماد بيكتب الدرجة ويسجل مين طلب ومين اعتمد وامتى.
+ */
+
+export type RequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface MarkRequest {
+  id: string;
+  studentId: string;
+  studentName: string;
+  termId: string;
+  subjectKey: string;
+  subjectLabel: string;
+  oldMark: number | null;
+  newMark: number;
+  reason: string;
+  status: RequestStatus;
+  requestedBy: string;
+  requestedByName: string;
+  requestedAt?: unknown;
+  decidedBy?: string;
+  decidedByName?: string;
+  decidedAt?: unknown;
+  decisionNote?: string;
+}
+
+export async function listMyRequests(uid: string): Promise<MarkRequest[]> {
+  const snap = await getDocs(query(collection(db, 'examMarkRequests'), where('requestedBy', '==', uid)));
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MarkRequest, 'id'>) }));
+}
+
+export async function listPendingRequests(): Promise<MarkRequest[]> {
+  const snap = await getDocs(query(collection(db, 'examMarkRequests'), where('status', '==', 'pending')));
+  return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<MarkRequest, 'id'>) }));
+}
+
+export async function submitMarkRequest(
+  input: {
+    studentId: string;
+    studentName: string;
+    termId: string;
+    subject: ExamSubject;
+    oldMark: number | null;
+    newMark: number;
+    reason: string;
+  },
+  actor: { uid: string; name: string },
+): Promise<void> {
+  await addDoc(collection(db, 'examMarkRequests'), {
+    studentId: input.studentId,
+    studentName: input.studentName,
+    termId: input.termId,
+    subjectKey: input.subject.key,
+    subjectLabel: input.subject.label,
+    oldMark: input.oldMark,
+    newMark: input.newMark,
+    reason: input.reason.trim(),
+    status: 'pending',
+    requestedBy: actor.uid,
+    requestedByName: actor.name,
+    requestedAt: serverTimestamp(),
+  });
+}
+
+/**
+ * قرار الأب الكاهن: الاعتماد بيكتب الدرجة الجديدة في examResults ويسجل
+ * العملية في auditLog. الرفض بيسيب الدرجة زي ما هي وبيحفظ السبب.
+ */
+export async function decideMarkRequest(
+  req: MarkRequest,
+  decision: 'approved' | 'rejected',
+  note: string,
+  actor: { uid: string; name: string },
+  subject: ExamSubject | null,
+): Promise<void> {
+  if (decision === 'approved' && subject) {
+    await setDoc(
+      doc(db, 'examResults', examResultId(req.studentId, req.termId, req.subjectKey)),
+      {
+        studentId: req.studentId,
+        termId: req.termId,
+        subjectKey: req.subjectKey,
+        mark: req.newMark,
+        maxMark: subject.maxScore,
+        recordedBy: actor.uid,
+        recordedByName: actor.name,
+        recordedAt: serverTimestamp(),
+        updatedAt: serverTimestamp(),
+        viaRequest: req.id,
+        requestedBy: req.requestedBy,
+        requestedByName: req.requestedByName,
+      },
+      { merge: true },
+    );
+  }
+
+  await updateDoc(doc(db, 'examMarkRequests', req.id), {
+    status: decision,
+    decidedBy: actor.uid,
+    decidedByName: actor.name,
+    decidedAt: serverTimestamp(),
+    decisionNote: note.trim(),
+  });
+
+  await addDoc(collection(db, 'auditLog'), {
+    action: decision === 'approved' ? 'examMark.approve' : 'examMark.reject',
+    target: `examResults/${examResultId(req.studentId, req.termId, req.subjectKey)}`,
+    studentId: req.studentId,
+    subjectKey: req.subjectKey,
+    oldMark: req.oldMark,
+    newMark: req.newMark,
+    requestId: req.id,
+    requestedBy: req.requestedBy,
+    requestedByName: req.requestedByName,
+    decidedBy: actor.uid,
+    decidedByName: actor.name,
+    note: note.trim(),
+    at: serverTimestamp(),
+  });
+}

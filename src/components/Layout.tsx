@@ -77,6 +77,12 @@ export default function Layout() {
     ...(can.viewResults(profile.role)
       ? [{ to: '/app/result', label: 'النتيجة والأهلية', icon: 'chart' as const }]
       : []),
+    ...(profile.role !== 'student'
+      ? [{ to: '/app/schedule', label: 'جدول الامتحانات', icon: 'calendar' as const }]
+      : [{ to: '/app/schedule', label: 'جدول امتحاناتي', icon: 'calendar' as const }]),
+    ...(['servant', 'amin', 'assistant', 'priest', 'developer'].includes(profile.role)
+      ? [{ to: '/app/requests', label: 'طلبات تعديل الدرجات', icon: 'inbox' as const }]
+      : []),
     ...(can.reviewNotes(profile.role)
       ? [{ to: '/app/review', label: 'مراجعة النوتة', icon: 'search' }]
       : []),

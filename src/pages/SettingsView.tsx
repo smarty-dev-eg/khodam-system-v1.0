@@ -3,6 +3,7 @@ import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../lib/auth';
 import { useSettings, type Settings } from '../lib/settings';
+import { resolveExamSettings } from '../lib/exams';
 import { useToast } from '../components/Toast';
 import { Link } from 'react-router-dom';
 import Icon from '../components/Icon';
@@ -44,7 +45,11 @@ export default function SettingsView() {
   const [saveError, setSaveError] = useState<string | null>(null);
 
   useEffect(() => {
-    if (settings) setDraft(structuredClone(settings));
+    if (!settings) return;
+    const clone = structuredClone(settings);
+    // الإعدادات المحفوظة قبل ما قسم الامتحانات يتولد بترجع للقايمة الافتراضية
+    clone.exams = resolveExamSettings(settings);
+    setDraft(clone);
   }, [settings]);
 
   if (!draft) {
@@ -78,8 +83,42 @@ export default function SettingsView() {
     setDraft(next);
   };
 
+  const workWeightsTotal = draft.work.components.reduce((sum, c) => sum + Number(c.weightPercent || 0), 0);
+  const examSubjects = draft.exams?.subjects ?? [];
+  const examAvailable = examSubjects.filter((x) => x.countInTotal).reduce((sum, x) => sum + Number(x.maxScore || 0), 0);
+
+  const problems: string[] = [];
+  if (workWeightsTotal !== 100) {
+    problems.push(`مجموع أوزان أعمال السنة ${workWeightsTotal}٪ — لازم يساوي ١٠٠٪.`);
+  }
+  if (draft.work.components.some((c) => !(Number(c.maxScore) > 0))) {
+    problems.push('كل مكوّن من مكوّنات أعمال السنة لازم درجة عظمى أكبر من صفر.');
+  }
+  if (draft.work.components.some((c) => !c.label.trim())) {
+    problems.push('اسم المكوّن مش ممكن يكون فاضي.');
+  }
+  if (!examSubjects.length) {
+    problems.push('قايمة مواد الامتحان مش ممكن تكون فاضية.');
+  }
+  if (examSubjects.some((x) => !x.label.trim() || !(Number(x.maxScore) > 0))) {
+    problems.push('كل مادة امتحان لازم اسم ودرجة عظمى أكبر من صفر.');
+  }
+  if (!(Number(draft.exams?.passPercent) > 0 && Number(draft.exams?.passPercent) <= 100)) {
+    problems.push('نسبة النجاح لازم تكون بين ١ و١٠٠٪.');
+  }
+  if (!(draft.thresholds.attendancePercent >= 0 && draft.thresholds.attendancePercent <= 100)) {
+    problems.push('حد الحضور لازم يكون بين ٠ و١٠٠٪.');
+  }
+  if (!(draft.thresholds.workPercent >= 0 && draft.thresholds.workPercent <= 100)) {
+    problems.push('حد أعمال السنة لازم يكون بين ٠ و١٠٠٪.');
+  }
+
   const save = async () => {
     if (!profile) return;
+    if (problems.length) {
+      setSaveError(problems.join(' '));
+      return;
+    }
     setBusy(true);
     setSaveError(null);
     try {
@@ -106,7 +145,7 @@ export default function SettingsView() {
           </p>
         </div>
         <div className="acts">
-          <button className="btn btn-primary" onClick={save} disabled={busy}>
+          <button className="btn btn-primary" onClick={save} disabled={busy || problems.length > 0}>
             {busy ? 'جاري الحفظ…' : 'حفظ الإعدادات'}
           </button>
           <button
@@ -120,9 +159,8 @@ export default function SettingsView() {
       </div>
 
       <div className="warning-msg">
-        المرحلة الحالية بتسجل الحضور والدرجات خام، وبتعرض نسبة الحضور بس. حدود الامتحان ومكوّنات
-        أعمال السنة محفوظة هنا كإعدادات، لكن مفيش أهلية ولا نجاح/رسوب بيتحسب لحد ما القواعد النهائية
-        تتقرر.
+        الأرقام دي هي اللي شاشات أعمال السنة والامتحانات والنتيجة والأهلية بتقرا منها. أي تعديل هنا
+        بيسري على الرصد الجديد، والدرجات المرصودة قبل كده بتحتفظ بالوزن والدرجة العظمى اللي اتحسبت بيهم.
       </div>
 
       <div className="card">
@@ -347,10 +385,17 @@ export default function SettingsView() {
           إجمالي الأوزان الحالي: {draft.work.components.reduce((s, c) => s + c.weightPercent, 0)}%
         </p>
 
-        <div className="note-card" style={{ marginTop: 12 }}>
-          <div className="note-body">
-            <b>{draft.work.adjustment?.label ?? 'البونص / خصم أعمال السنة'}</b> — سطر منفصل مش مكوّن:
-            بيتضاف أو بيتخصم بعد مجموع المكوّنات الخمسة.
+        <div className="form-grid" style={{ marginTop: 12 }}>
+          <div className="form-group">
+            <label>اسم سطر البونص/الخصم</label>
+            <input
+              type="text"
+              value={draft.work.adjustment?.label ?? ''}
+              onChange={(e) => patch((d) => (d.work.adjustment.label = e.target.value))}
+            />
+            <div className="footnote">
+              سطر منفصل مش مكوّن: بيتضاف أو بيتخصم بعد مجموع مكوّنات أعمال السنة.
+            </div>
           </div>
         </div>
         <div className="form-grid" style={{ marginTop: 12 }}>
@@ -366,6 +411,129 @@ export default function SettingsView() {
           />
         </div>
       </div>
+
+      <div className="card">
+        <div className="card-title">
+          <Icon name="clipboard" />
+          درجات الامتحانات
+        </div>
+        <div className="gold-line" />
+        <div className="form-grid">
+          <Num
+            label="نسبة النجاح في المادة %"
+            value={draft.exams?.passPercent ?? 50}
+            onChange={(v) =>
+              patch((d) => {
+                d.exams = d.exams ?? resolveExamSettings(d);
+                d.exams.passPercent = v;
+              })
+            }
+            hint="درجة الامتحان بتتقارن بالنسبة دي بعد الأهلية"
+          />
+          <div className="form-group">
+            <label>مجموع درجات المواد الداخلة في المجموع</label>
+            <input type="text" value={examAvailable} readOnly dir="ltr" />
+            <div className="footnote">محسوب من الدرجات العظمى تحت، مش بيتكتب.</div>
+          </div>
+        </div>
+
+        <div className="table-wrap">
+          <table className="set-table">
+            <thead>
+              <tr>
+                <th>المادة</th>
+                <th>الدرجة العظمى</th>
+                <th>تدخل في المجموع</th>
+                <th> </th>
+              </tr>
+            </thead>
+            <tbody>
+              {examSubjects.map((sub, i) => (
+                <tr key={sub.key}>
+                  <td data-label="المادة">
+                    <input
+                      type="text"
+                      value={sub.label}
+                      onChange={(e) =>
+                        patch((d) => {
+                          d.exams = d.exams ?? resolveExamSettings(d);
+                          d.exams.subjects[i].label = e.target.value;
+                        })
+                      }
+                    />
+                  </td>
+                  <td data-label="الدرجة العظمى">
+                    <input
+                      className="quick-eval-input"
+                      type="number"
+                      min={1}
+                      value={sub.maxScore}
+                      onChange={(e) =>
+                        patch((d) => {
+                          d.exams = d.exams ?? resolveExamSettings(d);
+                          d.exams.subjects[i].maxScore = Number(e.target.value);
+                        })
+                      }
+                    />
+                  </td>
+                  <td data-label="تدخل في المجموع">
+                    <input
+                      type="checkbox"
+                      checked={sub.countInTotal}
+                      onChange={(e) =>
+                        patch((d) => {
+                          d.exams = d.exams ?? resolveExamSettings(d);
+                          d.exams.subjects[i].countInTotal = e.target.checked;
+                        })
+                      }
+                    />
+                  </td>
+                  <td data-label="حذف">
+                    <button
+                      className="btn-icon"
+                      title="حذف المادة"
+                      aria-label={`حذف ${sub.label}`}
+                      onClick={() =>
+                        patch((d) => {
+                          d.exams = d.exams ?? resolveExamSettings(d);
+                          d.exams.subjects = d.exams.subjects.filter((x) => x.key !== sub.key);
+                        })
+                      }
+                    >
+                      <Icon name="cross" size={16} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <button
+          className="btn btn-outline"
+          style={{ marginTop: 12 }}
+          onClick={() =>
+            patch((d) => {
+              d.exams = d.exams ?? resolveExamSettings(d);
+              d.exams.subjects.push({
+                key: `subject-${Date.now()}`,
+                label: 'مادة جديدة',
+                maxScore: 30,
+                countInTotal: true,
+              });
+            })
+          }
+        >
+          <Icon name="plus" size={16} /> إضافة مادة
+        </button>
+      </div>
+
+      {problems.length > 0 && (
+        <div className="danger-msg">
+          {problems.map((p) => (
+            <div key={p}>{p}</div>
+          ))}
+        </div>
+      )}
 
       {saveError && <div className="danger-msg">{saveError}</div>}
 

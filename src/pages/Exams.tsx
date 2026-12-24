@@ -34,10 +34,8 @@ export default function Exams() {
   const [error, setError] = useState<string | null>(null);
 
   const isStudent = profile?.role === 'student';
-  // الأب الكاهن بيشوف الشاشة للقراءة بس زي ما اتطلب
-  const canWrite = profile
-    ? ['servant', 'amin', 'assistant', 'developer'].includes(profile.role)
-    : false;
+  // الدرجة بيكتبها الأب الكاهن بس. أي حد تاني بيبعت طلب تعديل.
+  const canWrite = profile ? ['priest', 'developer'].includes(profile.role) : false;
 
   const exam = resolveExamSettings(settings);
 
@@ -152,6 +150,11 @@ export default function Exams() {
           </p>
         </div>
         <div className="acts">
+          {!canWrite && !isStudent && (
+            <Link className="btn btn-primary" to="/app/requests">
+              <Icon name="pencil" size={16} /> طلب تعديل درجة
+            </Link>
+          )}
           <Link className="btn btn-outline" to="/app/result">
             <Icon name="chart" size={16} /> النتيجة والأهلية
           </Link>
@@ -173,7 +176,10 @@ export default function Exams() {
             </select>
           </div>
           <span className="spacer" />
-          <p className="footnote">درجة المادة هي درجة الامتحان بس — الحضور وأعمال السنة ليهم شاشاتهم.</p>
+          <p className="footnote">
+            درجة المادة هي درجة الامتحان بس — الحضور وأعمال السنة ليهم شاشاتهم.
+            {!canWrite && ' التعديل هنا بيتبعت طلب للأب الكاهن.'}
+          </p>
         </div>
       )}
 

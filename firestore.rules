@@ -228,19 +228,60 @@ service cloud.firestore {
       allow write: if isLeadership();
     }
 
+    // ---------------- جدول الامتحانات ----------------
+    // أمين الخدمة (ومسؤول النظام) بيعمل مسودة، والأب الكاهن بيعتمدها.
+    // بعد الاعتماد النسخة مقفولة: مفيش تحديث ليها خالص، والتعديل بيبقى نسخة جديدة.
+    // الدارس بيقرا النسخة المعتمدة بس.
+    match /examSchedules/{id} {
+      allow read: if isServant() ||
+        (isRole('student') && resource.data.status == 'approved');
+      allow create: if (isRole('amin') || isRole('developer')) &&
+        request.resource.data.status == 'draft' &&
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if resource.data.status == 'draft' && (
+        ((isRole('amin') || isRole('developer')) && request.resource.data.status == 'draft') ||
+        (isRole('priest') && request.resource.data.status == 'approved' &&
+         request.resource.data.days == resource.data.days &&
+         request.resource.data.version == resource.data.version &&
+         request.resource.data.bookId == resource.data.bookId &&
+         request.resource.data.termId == resource.data.termId)
+      );
+      allow delete: if isRole('developer');
+    }
+
     // درجة المادة = درجة الامتحان بس. نفس شكل workScores: القيادة والمساعد
     // والخادم المسؤول عن الدارس بيكتبوا، والدارس يقرا درجاته هو بس،
     // وكل كتابة لازم تحمل الكاتب في recordedBy.
     match /examResults/{id} {
       allow read: if canReadStudent(resource.data.studentId) ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
-      allow create: if (isLeadership() || isRole('assistant') ||
-        servantAssigned(request.resource.data.studentId)) &&
+      // درجة الامتحان بيكتبها الأب الكاهن (ومسؤول النظام) بس.
+      // أي حد تاني بيبعت طلب تعديل في examMarkRequests ومش بيقدر يكتب هنا.
+      allow create: if (isRole('priest') || isRole('developer')) &&
         request.resource.data.recordedBy == request.auth.uid;
-      allow update: if (isLeadership() || isRole('assistant') ||
-        servantAssigned(resource.data.studentId)) &&
+      allow update: if (isRole('priest') || isRole('developer')) &&
         request.resource.data.studentId == resource.data.studentId &&
         request.resource.data.recordedBy == request.auth.uid;
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- طلبات تعديل درجات الامتحانات ----------------
+    // الخادم/الأمين/المساعد بيبعتوا طلب (الدارس + المادة + الدرجة الجديدة + السبب)
+    // وحالته pending. مفيش حد غير الأب الكاهن بيغيّر الحالة، وبس من pending
+    // لقرار نهائي، ومن غير ما يغيّر بيانات الطلب نفسه.
+    match /examMarkRequests/{id} {
+      allow read: if isRole('priest') || isRole('developer') ||
+        (signedIn() && resource.data.requestedBy == request.auth.uid);
+      allow create: if (isRole('servant') || isRole('amin') || isRole('assistant')) &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.requestedBy == request.auth.uid;
+      allow update: if isRole('priest') &&
+        resource.data.status == 'pending' &&
+        request.resource.data.status in ['approved', 'rejected'] &&
+        request.resource.data.requestedBy == resource.data.requestedBy &&
+        request.resource.data.newMark == resource.data.newMark &&
+        request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.subjectKey == resource.data.subjectKey;
       allow delete: if isRole('developer');
     }
 
@@ -309,7 +350,9 @@ service cloud.firestore {
     // ---------------- سجل الأحداث ----------------
     match /auditLog/{id} {
       allow read: if isRole('priest') || isRole('developer');
-      allow write: if false; // السيرفر بس
+      // قرارات الأب الكاهن بتتسجل من شاشته، والسجل للقراءة بس بعد كده
+      allow create: if isRole('priest') || isRole('developer');
+      allow update, delete: if false;
     }
   }
 }

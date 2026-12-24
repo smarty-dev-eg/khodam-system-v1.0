@@ -20,6 +20,8 @@ import Roles from './pages/Roles';
 import Coursework from './pages/Coursework';
 import Exams from './pages/Exams';
 import TermResult from './pages/TermResult';
+import ExamSchedule from './pages/ExamSchedule';
+import MarkRequests from './pages/MarkRequests';
 import { configError } from './lib/firebase';
 import Icon from './components/Icon';
 
@@ -81,6 +83,8 @@ export default function App() {
         <Route path="coursework" element={<Coursework />} />
         <Route path="exams" element={<Exams />} />
         <Route path="result" element={<TermResult />} />
+        <Route path="schedule" element={<ExamSchedule />} />
+        <Route path="requests" element={<MarkRequests />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

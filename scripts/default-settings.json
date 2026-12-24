@@ -139,49 +139,49 @@
       {
         "key": "ritual",
         "label": "لاهوت طقسي",
-        "maxScore": 30,
+        "maxScore": 100,
         "countInTotal": true
       },
       {
         "key": "doctrinal",
         "label": "لاهوت عقيدي",
-        "maxScore": 30,
+        "maxScore": 100,
         "countInTotal": true
       },
       {
         "key": "churchHistory",
         "label": "تاريخ كنيسة",
-        "maxScore": 30,
+        "maxScore": 100,
         "countInTotal": true
       },
       {
         "key": "humanDevelopment",
         "label": "تنمية بشرية",
-        "maxScore": 30,
+        "maxScore": 100,
         "countInTotal": true
       },
       {
         "key": "psychology",
         "label": "علم نفس",
-        "maxScore": 30,
+        "maxScore": 100,
         "countInTotal": true
       },
       {
         "key": "bible",
         "label": "كتاب مقدس",
-        "maxScore": 30,
+        "maxScore": 100,
         "countInTotal": true
       },
       {
         "key": "pastoral",
         "label": "لاهوت رعوي",
-        "maxScore": 30,
+        "maxScore": 100,
         "countInTotal": true
       },
       {
         "key": "comparative",
         "label": "لاهوت مقارن",
-        "maxScore": 30,
+        "maxScore": 100,
         "countInTotal": true
       }
     ],
