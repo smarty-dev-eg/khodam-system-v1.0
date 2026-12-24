@@ -234,7 +234,7 @@ export default function ExamSchedule() {
           <div className="card-title">
             <Icon name="calendar" />
             <span dir="ltr">{day.date}</span>
-            {draft && !isStudent && (
+            {draft && canBuild && (
               <button
                 className="btn-icon"
                 title="حذف اليوم"
@@ -254,14 +254,14 @@ export default function ExamSchedule() {
                   <th>المادة</th>
                   <th>الوقت</th>
                   <th>ملاحظة</th>
-                  {draft && !isStudent && <th> </th>}
+                  {draft && canBuild && <th> </th>}
                 </tr>
               </thead>
               <tbody>
                 {day.sittings.map((sit, si) => (
                   <tr key={`${day.date}-${sit.subjectKey}-${si}`}>
                     <td data-label="المادة">
-                      {draft && !isStudent ? (
+                      {draft && canBuild ? (
                         <select
                           className="filter-select"
                           value={sit.subjectKey}
@@ -297,7 +297,7 @@ export default function ExamSchedule() {
                       )}
                     </td>
                     <td data-label="الوقت">
-                      {draft && !isStudent ? (
+                      {draft && canBuild ? (
                         <input
                           className="quick-eval-input"
                           type="text"
@@ -324,7 +324,7 @@ export default function ExamSchedule() {
                       )}
                     </td>
                     <td data-label="ملاحظة">
-                      {draft && !isStudent ? (
+                      {draft && canBuild ? (
                         <input
                           type="text"
                           value={sit.note ?? ''}
@@ -347,7 +347,7 @@ export default function ExamSchedule() {
                         sit.note || '—'
                       )}
                     </td>
-                    {draft && !isStudent && (
+                    {draft && canBuild && (
                       <td>
                         <button
                           className="btn-icon"
@@ -372,7 +372,7 @@ export default function ExamSchedule() {
               </tbody>
             </table>
           </div>
-          {draft && !isStudent && (
+          {draft && canBuild && (
             <button
               className="btn btn-outline"
               style={{ marginTop: 10 }}
@@ -398,7 +398,7 @@ export default function ExamSchedule() {
         </div>
       ))}
 
-      {!isStudent && !loading && (
+      {!isStudent && !loading && canBuild && (
         <div className="btn-row" style={{ marginBottom: 24 }}>
           {draft && canBuild && (
             <button className="btn btn-primary" onClick={persistDraft} disabled={busy}>

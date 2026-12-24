@@ -147,7 +147,7 @@ const EXAM_SCHEDULES = [
 ];
 
 const MARK_REQUESTS = [
-  { id: 'req-1', studentId: 's2', studentName: 'أندرو ميلاد', termId: '2026-T1', subjectKey: 'psychology', subjectLabel: 'علم نفس', oldMark: 53, newMark: 63, reason: 'الدرجة في الكشكول ٦٣ واتكتبت ٥٣', status: 'pending', requestedBy: 'u-servant', requestedByName: 'بيشوي سمير' },
+  { id: 'req-1', studentId: 's2', studentName: 'أندرو ميلاد', termId: '2026-T1', subjectKey: 'psychology', subjectLabel: 'علم نفس', oldMark: 45, newMark: 63, reason: 'الدرجة في الكشكول ٦٣ واتكتبت ٥٣', status: 'pending', requestedBy: 'u-servant', requestedByName: 'بيشوي سمير' },
   { id: 'req-2', studentId: 's1', studentName: 'مارك رامي', termId: '2026-T1', subjectKey: 'bible', subjectLabel: 'كتاب مقدس', oldMark: 90, newMark: 97, reason: 'سؤال إضافي مش بيتحسب', status: 'pending', requestedBy: 'u-amin', requestedByName: 'مينا فايز' },
   { id: 'req-3', studentId: 's4', studentName: 'يوسف نبيل', termId: '2026-T1', subjectKey: 'ritual', subjectLabel: 'لاهوت طقسي', oldMark: 90, newMark: 95, reason: 'تصحيح ورقة تانية', status: 'approved', requestedBy: 'u-servant', requestedByName: 'بيشوي سمير', decidedBy: 'u-priest', decidedByName: 'القمص يوحنا', decisionNote: 'اتأكدت من الورقة' },
   { id: 'req-4', studentId: 's2', studentName: 'أندرو ميلاد', termId: '2026-T1', subjectKey: 'doctrinal', subjectLabel: 'لاهوت عقيدي', oldMark: 50, newMark: 70, reason: 'الطالب بيقول إنه جاوب سؤالين زيادة', status: 'rejected', requestedBy: 'u-servant', requestedByName: 'بيشوي سمير', decidedBy: 'u-priest', decidedByName: 'القمص يوحنا', decisionNote: 'الورقة متصححة ومفيش سؤال زيادة' },

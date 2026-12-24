@@ -80,6 +80,8 @@ export async function decideMarkRequest(
   note: string,
   actor: { uid: string; name: string },
   subject: ExamSubject | null,
+  /** الدرجة اللي كانت على السجل وقت القرار — لو اتغيرت عن وقت الطلب بتتسجل في الأثر */
+  currentMark: number | null = null,
 ): Promise<void> {
   if (decision === 'approved' && subject) {
     await setDoc(
@@ -116,6 +118,8 @@ export async function decideMarkRequest(
     studentId: req.studentId,
     subjectKey: req.subjectKey,
     oldMark: req.oldMark,
+    currentMarkAtDecision: currentMark,
+    markChangedSinceRequest: currentMark !== req.oldMark,
     newMark: req.newMark,
     requestId: req.id,
     requestedBy: req.requestedBy,

@@ -49,6 +49,10 @@ export default function MarkRequests() {
   const [newMark, setNewMark] = useState('');
   const [reason, setReason] = useState('');
   const [notes, setNotes] = useState<Record<string, string>>({});
+  /** تأكيد الأب الكاهن إنه شاف الدرجة الحالية لما تكون اتغيرت من وقت الطلب */
+  const [reviewed, setReviewed] = useState<Record<string, boolean>>({});
+  /** الدرجات الحالية لكل طلب، بالترم بتاعه */
+  const [currentByRequest, setCurrentByRequest] = useState<Record<string, number | null>>({});
 
   const exam = resolveExamSettings(settings);
   const isPriest = profile?.role === 'priest' || profile?.role === 'developer';
@@ -93,10 +97,26 @@ export default function MarkRequests() {
   const loadRequests = async () => {
     if (!profile) return;
     try {
-      setRows(isPriest ? await listPendingRequests() : await listMyRequests(profile.uid));
+      const list = isPriest ? await listPendingRequests() : await listMyRequests(profile.uid);
+      setRows(list);
+      if (isPriest) await loadCurrentMarks(list);
     } catch (e) {
       setError((e as Error).message);
     }
+  };
+
+  /** مقارنة الدرجة المحفوظة في الطلب بالدرجة اللي على السجل دلوقتي. */
+  const loadCurrentMarks = async (list: MarkRequest[]) => {
+    const terms = [...new Set(list.map((r) => r.termId))];
+    const map: Record<string, number | null> = {};
+    for (const t of terms) {
+      const results = await listExamResultsForTerm(t);
+      for (const r of list.filter((x) => x.termId === t)) {
+        const found = results.find((x) => x.studentId === r.studentId && x.subjectKey === r.subjectKey);
+        map[r.id] = found ? found.mark : null;
+      }
+    }
+    setCurrentByRequest(map);
   };
 
   useEffect(() => {
@@ -155,7 +175,14 @@ export default function MarkRequests() {
     setError(null);
     try {
       const subj = exam.subjects.find((s) => s.key === req.subjectKey) ?? null;
-      await decideMarkRequest(req, decision, notes[req.id] ?? '', { uid: profile.uid, name: profile.name }, subj);
+      await decideMarkRequest(
+        req,
+        decision,
+        notes[req.id] ?? '',
+        { uid: profile.uid, name: profile.name },
+        subj,
+        currentByRequest[req.id] ?? null,
+      );
       toast.push(decision === 'approved' ? 'اتعمد الطلب واتكتبت الدرجة.' : 'اترفض الطلب والدرجة زي ما هي.');
       setNotes((p) => ({ ...p, [req.id]: '' }));
       await loadRequests();
@@ -273,13 +300,13 @@ export default function MarkRequests() {
           <div className="table-wrap">
             <table className="cw-table req-table">
               <colgroup>
-                <col style={{ width: '16%' }} />
-                <col style={{ width: '14%' }} />
-                <col style={{ width: '9%' }} />
-                <col style={{ width: '9%' }} />
-                <col style={{ width: '22%' }} />
-                <col style={{ width: '14%' }} />
-                {isPriest && <col style={{ width: '16%' }} />}
+                <col style={{ width: '15%' }} />
+                <col style={{ width: '12%' }} />
+                <col style={{ width: '8%' }} />
+                <col style={{ width: '8%' }} />
+                <col style={{ width: '18%' }} />
+                <col style={{ width: '21%' }} />
+                {isPriest && <col style={{ width: '18%' }} />}
               </colgroup>
               <thead>
                 <tr>
@@ -306,6 +333,24 @@ export default function MarkRequests() {
                     <td data-label="الحالة">
                       <span className={`badge ${statusClass[r.status]}`}>{statusLabel[r.status]}</span>
                       {r.decisionNote && <div className="cw-last">ملاحظة: {r.decisionNote}</div>}
+                      {isPriest && r.status === 'pending' && currentByRequest[r.id] !== undefined &&
+                        currentByRequest[r.id] !== r.oldMark && (
+                          <div className="stale-warn">
+                            <span className="badge badge-warning">الدرجة اتغيرت من وقت الطلب</span>
+                            <div className="cw-last">
+                              على السجل دلوقتي: {currentByRequest[r.id] === null ? 'مفيش درجة' : currentByRequest[r.id]}
+                              {' '}· الطلب اتبنى على: {r.oldMark === null ? 'مفيش درجة' : r.oldMark}
+                            </div>
+                            <label className="stale-check">
+                              <input
+                                type="checkbox"
+                                checked={Boolean(reviewed[r.id])}
+                                onChange={(e) => setReviewed((p) => ({ ...p, [r.id]: e.target.checked }))}
+                              />
+                              راجعت الدرجة الحالية
+                            </label>
+                          </div>
+                        )}
                     </td>
                     {isPriest && (
                       <td data-label="القرار">
@@ -319,9 +364,18 @@ export default function MarkRequests() {
                         <div className="table-actions row-acts">
                           <button
                             className="btn-icon ok"
-                            title="اعتماد وتطبيق الدرجة"
+                            title={
+                              currentByRequest[r.id] !== undefined && currentByRequest[r.id] !== r.oldMark
+                                ? 'راجع الدرجة الحالية الأول'
+                                : 'اعتماد وتطبيق الدرجة'
+                            }
                             aria-label={`اعتماد طلب ${r.studentName}`}
-                            disabled={busy}
+                            disabled={
+                              busy ||
+                              (currentByRequest[r.id] !== undefined &&
+                                currentByRequest[r.id] !== r.oldMark &&
+                                !reviewed[r.id])
+                            }
                             onClick={() => decide(r, 'approved')}
                           >
                             <Icon name="check" size={18} />
