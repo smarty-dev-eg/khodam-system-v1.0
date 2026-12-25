@@ -4,6 +4,7 @@ import { useAuth, can } from '../lib/auth';
 import { ROLE_LABELS } from '../lib/types';
 import CopticCross from './CopticCross';
 import Icon, { type IconName } from './Icon';
+import { listMyNotifications, markAllRead, type AppNotification } from '../lib/notifications';
 
 export const SERVICE_NAME = 'كنيسة السيدة العذراء ومار يوحنا الحبيب، فيصل';
 
@@ -26,12 +27,19 @@ export default function Layout() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [bellOpen, setBellOpen] = useState(false);
   const [q, setQ] = useState('');
+  const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
   // القائمة المنزلقى والجرس بيتقفلوا مع أي انتقال
   useEffect(() => {
     setMenuOpen(false);
     setBellOpen(false);
   }, [location.pathname]);
+
+  // التنبيهات بتتقري مع كل دخول، وبتتحدّث لما الجرس يتفتح
+  useEffect(() => {
+    if (!profile) return;
+    listMyNotifications(profile.uid, profile.role).then(setNotifications).catch(() => undefined);
+  }, [profile?.uid, profile?.role, location.pathname]);
 
   // على الهاتف الشريط السفلي بياخد مساحة، فالكونتينر بيسيب مساحة تحته
   useEffect(() => {
@@ -125,6 +133,7 @@ export default function Layout() {
   };
 
   const initial = (profile.name || profile.email || '؟').trim().charAt(0);
+  const unreadCount = notifications.filter((n) => !n.read).length;
 
   return (
     <>
@@ -182,23 +191,58 @@ export default function Layout() {
           <div className="notif-bell-wrap">
             <button
               className="notif-bell-btn"
-              aria-label="التنبيهات"
+              aria-label={`التنبيهات (${unreadCount} غير مقروء)`}
               aria-expanded={bellOpen}
               onClick={() => setBellOpen((v) => !v)}
             >
               <Icon name="bell" size={18} />
+              {unreadCount > 0 && <span className="notif-badge">{unreadCount}</span>}
             </button>
             {bellOpen && (
               <div className="notif-dropdown">
                 <div className="notif-dropdown-header">
                   <strong>التنبيهات</strong>
-                  <span className="chip">0</span>
+                  <span className="chip">{unreadCount} جديد</span>
                 </div>
-                <div className="notif-item">
-                  <div className="notif-item-msg">
-                    مفيش تنبيهات لسه — التنبيهات هتظهر هنا أول ما تتفعّل.
+                {notifications.length === 0 ? (
+                  <div className="notif-item">
+                    <div className="notif-item-msg">مفيش تنبيهات لسه.</div>
                   </div>
-                </div>
+                ) : (
+                  <>
+                    {notifications.slice(0, 8).map((n) => (
+                      <div className={`notif-item${n.read ? '' : ' unread'}`} key={n.id}>
+                        <div className="notif-item-msg">
+                          <b>{n.title}</b>
+                          <div className="notif-item-body">{n.body}</div>
+                          {n.link && (
+                            <button
+                              className="notif-link"
+                              onClick={() => {
+                                setBellOpen(false);
+                                navigate(n.link!);
+                              }}
+                            >
+                              افتح
+                            </button>
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                    {unreadCount > 0 && (
+                      <button
+                        className="notif-mark-all"
+                        onClick={() =>
+                          markAllRead(notifications)
+                            .then(() => setNotifications((prev) => prev.map((n) => ({ ...n, read: true }))))
+                            .catch(() => undefined)
+                        }
+                      >
+                        علّم الكل كمقروء
+                      </button>
+                    )}
+                  </>
+                )}
               </div>
             )}
           </div>

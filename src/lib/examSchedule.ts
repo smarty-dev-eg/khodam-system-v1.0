@@ -1,6 +1,7 @@
 import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { BASE_BOOKS } from './setupData';
+import { notifyUser } from './notifications';
 
 /**
  * جدول الامتحانات: نسخة لكل ترم وكتاب، بدورة اعتماد.
@@ -124,6 +125,17 @@ export async function approveSchedule(
       updatedAt: serverTimestamp(),
     },
     { merge: true },
+  );
+
+  await notifyUser(
+    {
+      toUserId: row.createdBy,
+      title: 'اتعمد جدول الامتحانات',
+      body: `النسخة ${row.version} من جدول الامتحانات اتعمدت وبقت مقفولة.`,
+      kind: 'schedule',
+      link: '/app/schedule',
+    },
+    actor,
   );
 }
 

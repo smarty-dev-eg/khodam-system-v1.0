@@ -142,6 +142,16 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // ---------------- المحاولات ----------------
+    // محاولة = دارس + كتاب + ترم. أعمال السنة والامتحانات بتتعلق بالمحاولة،
+    // فإعادة الدارس بتبقى محاولة جديدة بدل ما تكتب فوق القديمة.
+    match /attempts/{id} {
+      allow read: if isServant() ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create, update: if isRole('amin') || isRole('priest') || isRole('developer');
+      allow delete: if isRole('developer');
+    }
+
     // ---------------- الدفعات والمنهج ----------------
     match /batches/{id} {
       allow read: if signedIn();
@@ -324,9 +334,20 @@ service cloud.firestore {
       allow delete: if isRole('developer');
     }
 
+    // تنبيهات داخل التطبيق: كل تنبيه لمستخدم بعينه أو لدور كامل.
+    // القراءة لصاحبه أو لدوره، والإنشاء بيحمل الكاتب، والتحديث للمستلم على read بس.
     match /notifications/{id} {
-      allow read: if signedIn() && resource.data.toUserId == request.auth.uid;
-      allow write: if isServant();
+      allow read: if signedIn() && (
+        resource.data.toUserId == request.auth.uid ||
+        (resource.data.toRole != null && resource.data.toRole == role())
+      );
+      allow create: if signedIn() &&
+        request.resource.data.fromUserId == request.auth.uid &&
+        request.resource.data.read == false;
+      allow update: if signedIn() &&
+        (resource.data.toUserId == request.auth.uid ||
+         (resource.data.toRole != null && resource.data.toRole == role())) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
       allow delete: if isRole('developer');
     }
 

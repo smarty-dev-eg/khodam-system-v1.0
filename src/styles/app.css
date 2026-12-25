@@ -106,3 +106,9 @@ input[type='date'] { min-height: 44px; }
   .badge { border: 1px solid #999 !important; background: transparent !important; color: #000 !important; }
   .kv .k, .kv .v, .lines .line { font-size: 10.5pt !important; }
 }
+
+/* تنبيهات الجرس: عنصر غير مقروء + زر التعليم */
+.notif-item.unread { background: rgba(201, 162, 39, 0.08); }
+.notif-item-body { font-size: 12px; opacity: 0.8; margin-top: 2px; }
+.notif-link { background: none; border: 0; color: var(--wine); font-weight: 700; font-size: 12px; cursor: pointer; padding: 4px 0 0; font-family: inherit; }
+.notif-mark-all { width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 10px; font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--navy); cursor: pointer; }

@@ -153,6 +153,19 @@ const MARK_REQUESTS = [
   { id: 'req-4', studentId: 's2', studentName: 'أندرو ميلاد', termId: '2026-T1', subjectKey: 'doctrinal', subjectLabel: 'لاهوت عقيدي', oldMark: 50, newMark: 70, reason: 'الطالب بيقول إنه جاوب سؤالين زيادة', status: 'rejected', requestedBy: 'u-servant', requestedByName: 'بيشوي سمير', decidedBy: 'u-priest', decidedByName: 'القمص يوحنا', decisionNote: 'الورقة متصححة ومفيش سؤال زيادة' },
 ];
 
+const NOTIFICATIONS = [
+  { id: 'n1', title: 'طلب تعديل درجة جديد', body: 'بيشوي سمير طلب تعديل درجة علم نفس للدارس أندرو ميلاد إلى 63.', kind: 'markRequest', link: '/app/requests', toRole: 'priest', fromUserId: 'u-servant', fromName: 'بيشوي سمير', read: false, createdAt: '2026-12-24T19:10:00Z' },
+  { id: 'n2', title: 'جدول امتحانات مستني اعتماد', body: 'مسودة جديدة (نسخة 2) من جدول الامتحانات مستنية اعتمادك.', kind: 'schedule', link: '/app/schedule', toRole: 'priest', fromUserId: 'u-amin', fromName: 'مينا فايز', read: false, createdAt: '2026-12-24T18:40:00Z' },
+  { id: 'n3', title: 'اتعمد طلب تعديل الدرجة', body: 'درجة لاهوت طقسي للدارس يوسف نبيل بقت 95.', kind: 'markDecision', link: '/app/requests', toUserId: 'u-servant', fromUserId: 'u-priest', fromName: 'القمص يوحنا', read: true, createdAt: '2026-12-23T20:05:00Z' },
+  { id: 'n4', title: 'اتعمد طلب تعديل الدرجة', body: 'درجة لاهوت طقسي للدارس يوسف نبيل بقت 95.', kind: 'markDecision', link: '/app/requests', toUserId: 'u-priest', fromUserId: 'u-priest', fromName: 'القمص يوحنا', read: true, createdAt: '2026-12-23T20:05:00Z' },
+];
+
+const ATTEMPTS = [
+  { id: 's1_a1', studentId: 's1', studentName: 'مارك رامي', termId: '2026-T1', bookId: 'book-1', bookTitle: 'الكتاب الأول', batchId: 'batch-current', sequence: 1, status: 'active' },
+  { id: 's2_a1', studentId: 's2', studentName: 'أندرو ميلاد', termId: '2026-T1', bookId: 'book-1', bookTitle: 'الكتاب الأول', batchId: 'batch-current', sequence: 1, status: 'active' },
+  { id: 's4_a1', studentId: 's4', studentName: 'يوسف نبيل', termId: '2026-T1', bookId: 'book-1', bookTitle: 'الكتاب الأول', batchId: 'batch-current', sequence: 1, status: 'active' },
+];
+
 const COLLECTIONS: Record<string, any[]> = {
   users: ACCOUNTS,
   roles: ROLES,
@@ -169,6 +182,8 @@ const COLLECTIONS: Record<string, any[]> = {
   examResults: EXAM_RESULTS,
   examSchedules: EXAM_SCHEDULES,
   examMarkRequests: MARK_REQUESTS,
+  notifications: NOTIFICATIONS,
+  attempts: ATTEMPTS,
   terms: [{ id: '2026-T1', name: 'الترم الأول ٢٠٢٦', startDate: '2026-07-01', endDate: '2026-12-31' }],
   books: [{ id: 'book-1', number: 1, title: 'الكتاب الأول' }],
 };

@@ -1,6 +1,7 @@
 import { addDoc, collection, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { examResultId, type ExamSubject } from './exams';
+import { notifyRole, notifyUser } from './notifications';
 
 /**
  * طلبات تعديل درجات الامتحانات.
@@ -91,6 +92,18 @@ export async function submitMarkRequest(
     requestedByName: actor.name,
     requestedAt: serverTimestamp(),
   });
+
+  // الأب الكاهن بيوصله تنبيه إن فيه طلب جديد مستني
+  await notifyRole(
+    {
+      toRole: 'priest',
+      title: 'طلب تعديل درجة جديد',
+      body: `${actor.name} طلب تعديل درجة ${input.subject.label} للدارس ${input.studentName} إلى ${input.newMark}.`,
+      kind: 'markRequest',
+      link: '/app/requests',
+    },
+    actor,
+  );
 }
 
 /**
@@ -134,6 +147,21 @@ export async function decideMarkRequest(
     decidedAt: serverTimestamp(),
     decisionNote: note.trim(),
   });
+
+  // صاحب الطلب بيوصله قرار الأب الكاهن
+  await notifyUser(
+    {
+      toUserId: req.requestedBy,
+      title: decision === 'approved' ? 'اتعمد طلب تعديل الدرجة' : 'اترفض طلب تعديل الدرجة',
+      body:
+        decision === 'approved'
+          ? `درجة ${req.subjectLabel} للدارس ${req.studentName} بقت ${req.newMark}.`
+          : `طلب تعديل درجة ${req.subjectLabel} للدارس ${req.studentName} اترفض${note.trim() ? `: ${note.trim()}` : ''}.`,
+      kind: 'markDecision',
+      link: '/app/requests',
+    },
+    actor,
+  );
 
   await addDoc(collection(db, 'auditLog'), {
     action: decision === 'approved' ? 'examMark.approve' : 'examMark.reject',

@@ -2,6 +2,7 @@ import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from 
 import { db } from './firebase';
 import type { Settings } from './settings';
 import { BOOK_SUBJECTS } from './setupData';
+import { resolveAttemptId } from './attempts';
 
 /**
  * درجات الامتحانات: علامة واحدة لكل دارس في كل مادة في الترم.
@@ -70,6 +71,8 @@ export interface ExamResult {
   subjectKey: string;
   mark: number;
   maxMark: number;
+  /** المحاولة اللي الدرجة بتتعلّق بيها (اختياري للصفوف القديمة) */
+  attemptId?: string;
   recordedBy: string;
   recordedByName?: string;
   recordedAt?: unknown;
@@ -97,6 +100,7 @@ export async function saveExamResult(
   draft: { studentId: string; termId: string; subject: ExamSubject; mark: number },
   actor: { uid: string; name: string },
 ): Promise<void> {
+  const attempt = await resolveAttemptId(draft.studentId, draft.termId).catch(() => null);
   await setDoc(
     doc(db, 'examResults', examResultId(draft.studentId, draft.termId, draft.subject.key)),
     {
@@ -105,6 +109,7 @@ export async function saveExamResult(
       subjectKey: draft.subject.key,
       mark: draft.mark,
       maxMark: draft.subject.maxScore,
+      ...(attempt ? { attemptId: attempt } : {}),
       recordedBy: actor.uid,
       recordedByName: actor.name,
       recordedAt: serverTimestamp(),

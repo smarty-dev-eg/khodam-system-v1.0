@@ -16,6 +16,7 @@ import {
   type ScheduleDay,
 } from '../lib/examSchedule';
 import { useToast } from '../components/Toast';
+import { notifyRole } from '../lib/notifications';
 import Icon from '../components/Icon';
 import type { Term } from '../lib/types';
 
@@ -110,6 +111,16 @@ export default function ExamSchedule() {
       });
       const all = await reload();
       setDays(sortDays(latestByStatus(all, bookId, 'draft')?.days ?? []));
+      await notifyRole(
+        {
+          toRole: 'priest',
+          title: 'جدول امتحانات مستني اعتماد',
+          body: `مسودة جديدة (نسخة ${version}) من جدول الامتحانات مستنية اعتمادك.`,
+          kind: 'schedule',
+          link: '/app/schedule',
+        },
+        { uid: profile.uid, name: profile.name },
+      ).catch(() => undefined);
       toast.push(`اتعملت مسودة جديدة (نسخة ${version}).`);
     } catch (e) {
       setError((e as Error).message);

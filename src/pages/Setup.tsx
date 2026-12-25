@@ -4,6 +4,9 @@ import { doc, getDoc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth, can } from '../lib/auth';
 import { BASE_BATCH, BASE_BOOKS, BASE_POLICY, BASE_SETTINGS, BASE_TERMS } from '../lib/setupData';
+import { listBooks } from '../lib/examSchedule';
+import { listStudents, listTerms } from '../lib/data';
+import { migrateStudentsToFirstAttempts, type MigrationResult } from '../lib/attempts';
 import { useToast } from '../components/Toast';
 import Icon from '../components/Icon';
 
@@ -35,6 +38,9 @@ export default function Setup() {
   const [result, setResult] = useState<{ created: number; skipped: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [exists, setExists] = useState<boolean | null>(null);
+  const [migrating, setMigrating] = useState(false);
+  const [migration, setMigration] = useState<MigrationResult | null>(null);
+  const [migrationError, setMigrationError] = useState<string | null>(null);
 
   useEffect(() => {
     getDoc(doc(db, 'settings', 'system'))
@@ -169,6 +175,52 @@ export default function Setup() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="card">
+        <div className="card-title">
+          <Icon name="users" />
+          ترحيل الدارسين إلى محاولات
+        </div>
+        <div className="gold-line" />
+        <p className="card-note">
+          كل دارس بياخد محاولة أولى مربوطة بترمه وكتابه. الدارسين اللي عندهم محاولة بيتسابوا زي ما هم،
+          وملف الدارس نفسه ما بيتغيّرش. الدرجات المرصودة قبل الترحيل بتفضل زي ما هي.
+        </p>
+        <button
+          className="btn btn-outline"
+          disabled={migrating}
+          onClick={async () => {
+            setMigrating(true);
+            setMigrationError(null);
+            setMigration(null);
+            try {
+              const [students, terms, books] = await Promise.all([listStudents(), listTerms(), listBooks()]);
+              const res = await migrateStudentsToFirstAttempts(students, terms, books, profile ? { uid: profile.uid } : undefined);
+              setMigration(res);
+            } catch (e) {
+              setMigrationError((e as Error).message);
+            } finally {
+              setMigrating(false);
+            }
+          }}
+        >
+          {migrating ? 'جاري الترحيل…' : 'رحّل الدارسين'}
+        </button>
+        {migrationError && <div className="danger-msg" style={{ marginTop: 10 }}>{migrationError}</div>}
+        {migration && (
+          <div className="success-msg" style={{ marginTop: 10 }}>
+            اتفحص {migration.scanned} دارس: اتعملت {migration.created} محاولة، و{migration.skipped} دارس
+            كان عنده محاولة فاتساب.
+            {migration.errors.length > 0 && (
+              <div className="danger-msg" style={{ marginTop: 8 }}>
+                {migration.errors.map((e) => (
+                  <div key={e}>{e}</div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
       </div>
 
       {error && <div className="danger-msg">{error}</div>}

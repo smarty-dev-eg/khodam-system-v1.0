@@ -1,5 +1,6 @@
 import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { db } from './firebase';
+import { resolveAttemptId } from './attempts';
 import type { Settings, WorkComponent } from './settings';
 
 /**
@@ -21,6 +22,8 @@ export interface CourseworkScore {
   score: number;
   maxScore: number;
   weightPercent: number;
+  /** المحاولة اللي الدرجة بتتعلّق بيها (اختياري للصفوف القديمة) */
+  attemptId?: string;
   bonus: number;
   deduction: number;
   recordedBy: string;
@@ -65,6 +68,7 @@ export async function saveCourseworkScore(
   actor: { uid: string; name: string },
 ): Promise<void> {
   const id = scoreId(draft.studentId, draft.termId, draft.component.key);
+  const attempt = await resolveAttemptId(draft.studentId, draft.termId).catch(() => null);
   await setDoc(
     doc(db, 'workScores', id),
     {
@@ -74,6 +78,7 @@ export async function saveCourseworkScore(
       score: draft.score,
       maxScore: draft.component.maxScore,
       weightPercent: draft.component.weightPercent,
+      ...(attempt ? { attemptId: attempt } : {}),
       bonus: draft.bonus,
       deduction: draft.deduction,
       recordedBy: actor.uid,
