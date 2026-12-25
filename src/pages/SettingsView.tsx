@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../lib/auth';
-import { useSettings, type ServiceInfo, type Settings } from '../lib/settings';
+import { timeToMinutes, useSettings, type PublicPage, type ServiceInfo, type Settings } from '../lib/settings';
 import { primeServiceInfo, SERVICE_FALLBACK, serviceInfo } from '../lib/service';
 import { resolveExamSettings } from '../lib/exams';
 import { useToast } from '../components/Toast';
@@ -119,6 +119,25 @@ export default function SettingsView() {
       fn(d.service);
     });
 
+  const patchPublic = (fn: (v: PublicPage) => void) =>
+    patch((d) => {
+      d.publicPage = {
+        motto: '',
+        intro: '',
+        vision: '',
+        message: '',
+        goal: '',
+        studySummary: '',
+        studyEndTime: '',
+        schedule: [],
+        admissionTarget: '',
+        admissionNote: '',
+        announcements: [],
+        ...(d.publicPage ?? {}),
+      };
+      fn(d.publicPage);
+    });
+
   const workWeightsTotal = draft.work.components.reduce((sum, c) => sum + Number(c.weightPercent || 0), 0);
   const examSubjects = draft.exams?.subjects ?? [];
   const examAvailable = examSubjects.filter((x) => x.countInTotal).reduce((sum, x) => sum + Number(x.maxScore || 0), 0);
@@ -164,6 +183,22 @@ export default function SettingsView() {
   if (!(draft.thresholds.workPercent >= 0 && draft.thresholds.workPercent <= 100)) {
     problems.push('حد أعمال السنة لازم يكون بين ٠ و١٠٠٪.');
   }
+
+  const pub = draft.publicPage;
+  if (pub?.studyEndTime && timeToMinutes(pub.studyEndTime) <= timeToMinutes(draft.sessionStartTime)) {
+    problems.push('وقت نهاية اليوم الدراسي لازم يكون بعد وقت بدايته.');
+  }
+  (pub?.schedule ?? []).forEach((row, i) => {
+    const touched = Boolean(row.time.trim() || row.title.trim() || row.note.trim());
+    if (touched && (!row.time.trim() || !row.title.trim())) {
+      problems.push(`سطر ${i + 1} في جدول اليوم محتاج وقت وعنوان.`);
+    }
+  });
+  (pub?.announcements ?? []).forEach((a, i) => {
+    if (!a.title.trim() || !a.body.trim()) {
+      problems.push(`الإعلان ${i + 1} محتاج عنوان ونص.`);
+    }
+  });
 
   const save = async () => {
     if (!profile) return;
@@ -291,6 +326,177 @@ export default function SettingsView() {
         </div>
       </div>
 
+
+      <div className="card">
+        <div className="card-title">
+          <Icon name="megaphone" />
+          الصفحة العامة
+        </div>
+        <div className="gold-line" />
+        <p className="card-note">
+          كل النصوص اللي بيقراها الزائر في الصفحة التعريفية. أي خانة تسيبها فاضية بتختفي من الصفحة —
+          مفيش نص افتراضي بيتكتب مكانها.
+        </p>
+        <div className="form-grid">
+          <div className="form-group">
+            <label>سطر تحت اسم الخدمة</label>
+            <input
+              value={pub?.motto ?? ''}
+              onChange={(e) => patchPublic((v) => (v.motto = e.target.value))}
+              placeholder="مثال: سنتان · أربعة كتب"
+            />
+          </div>
+          <div className="form-group">
+            <label>وقت نهاية اليوم الدراسي</label>
+            <input
+              type="time"
+              value={pub?.studyEndTime ?? ''}
+              onChange={(e) => patchPublic((v) => (v.studyEndTime = e.target.value))}
+            />
+            <div className="footnote">البداية من «موعد بداية اليوم» في إعدادات الحضور.</div>
+          </div>
+          <div className="form-group form-span">
+            <label>مقدمة الصفحة</label>
+            <textarea
+              rows={2}
+              value={pub?.intro ?? ''}
+              onChange={(e) => patchPublic((v) => (v.intro = e.target.value))}
+            />
+          </div>
+          <div className="form-group">
+            <label>رؤية الاجتماع</label>
+            <textarea
+              rows={2}
+              value={pub?.vision ?? ''}
+              onChange={(e) => patchPublic((v) => (v.vision = e.target.value))}
+            />
+          </div>
+          <div className="form-group">
+            <label>رسالة التأسيس</label>
+            <textarea
+              rows={2}
+              value={pub?.message ?? ''}
+              onChange={(e) => patchPublic((v) => (v.message = e.target.value))}
+            />
+          </div>
+          <div className="form-group form-span">
+            <label>رؤية الخادم الخريج</label>
+            <textarea
+              rows={2}
+              value={pub?.goal ?? ''}
+              onChange={(e) => patchPublic((v) => (v.goal = e.target.value))}
+            />
+          </div>
+          <div className="form-group form-span">
+            <label>نص نظام الدراسة</label>
+            <textarea
+              rows={2}
+              value={pub?.studySummary ?? ''}
+              onChange={(e) => patchPublic((v) => (v.studySummary = e.target.value))}
+            />
+          </div>
+          <div className="form-group">
+            <label>الفئة المستهدفة</label>
+            <textarea
+              rows={2}
+              value={pub?.admissionTarget ?? ''}
+              onChange={(e) => patchPublic((v) => (v.admissionTarget = e.target.value))}
+            />
+          </div>
+          <div className="form-group">
+            <label>استقبال الدفعات الجديدة</label>
+            <textarea
+              rows={2}
+              value={pub?.admissionNote ?? ''}
+              onChange={(e) => patchPublic((v) => (v.admissionNote = e.target.value))}
+              placeholder="سيبه فاضي لو مفيش موعد متقرر."
+            />
+          </div>
+        </div>
+
+        <div className="form-section">
+          <div className="section-header">جدول اليوم الدراسي</div>
+          {(pub?.schedule ?? []).map((row, i) => (
+            <div className="form-grid" key={`sched-${i}`}>
+              <div className="form-group">
+                <label>الوقت</label>
+                <input
+                  value={row.time}
+                  onChange={(e) => patchPublic((v) => (v.schedule[i].time = e.target.value))}
+                />
+              </div>
+              <div className="form-group">
+                <label>الفقرة</label>
+                <input
+                  value={row.title}
+                  onChange={(e) => patchPublic((v) => (v.schedule[i].title = e.target.value))}
+                />
+              </div>
+              <div className="form-group form-span">
+                <label>تفصيل</label>
+                <input
+                  value={row.note}
+                  onChange={(e) => patchPublic((v) => (v.schedule[i].note = e.target.value))}
+                />
+              </div>
+              <div className="form-group">
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => patchPublic((v) => v.schedule.splice(i, 1))}
+                >
+                  شيل السطر
+                </button>
+              </div>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => patchPublic((v) => v.schedule.push({ time: '', title: '', note: '' }))}
+          >
+            + سطر
+          </button>
+        </div>
+
+        <div className="form-section">
+          <div className="section-header">الإعلانات</div>
+          {(pub?.announcements ?? []).map((a, i) => (
+            <div className="form-grid" key={`ann-${i}`}>
+              <div className="form-group">
+                <label>العنوان</label>
+                <input
+                  value={a.title}
+                  onChange={(e) => patchPublic((v) => (v.announcements[i].title = e.target.value))}
+                />
+              </div>
+              <div className="form-group">
+                <label>النص</label>
+                <input
+                  value={a.body}
+                  onChange={(e) => patchPublic((v) => (v.announcements[i].body = e.target.value))}
+                />
+              </div>
+              <div className="form-group">
+                <button
+                  type="button"
+                  className="btn btn-outline btn-sm"
+                  onClick={() => patchPublic((v) => v.announcements.splice(i, 1))}
+                >
+                  شيل الإعلان
+                </button>
+              </div>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="btn btn-outline btn-sm"
+            onClick={() => patchPublic((v) => v.announcements.push({ title: '', body: '' }))}
+          >
+            + إعلان
+          </button>
+        </div>
+      </div>
       <div className="card">
         <div className="card-title">
           <Icon name="check" />

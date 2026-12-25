@@ -43,6 +43,26 @@ export interface ServiceInfo {
   logo: string;
 }
 
+/**
+ * محتوى الصفحة التعريفية (§4.1). كل نص هنا بيتكتب من شاشة الإعدادات
+ * بواسطة الأب الكاهن، ومفيش نص كنسي ثابت في الكود.
+ * أي حقل فاضي بيختفي من الصفحة بدل ما يظهر بحاجة مخترعة.
+ */
+export interface PublicPage {
+  motto: string;
+  intro: string;
+  vision: string;
+  message: string;
+  goal: string;
+  studySummary: string;
+  /** وقت نهاية اليوم الدراسي "21:00" — البداية من sessionStartTime */
+  studyEndTime: string;
+  schedule: { time: string; title: string; note: string }[];
+  admissionTarget: string;
+  admissionNote: string;
+  announcements: { title: string; body: string }[];
+}
+
 export interface Settings {
   version: number;
   studyDay: number; // ٦ = السبت
@@ -77,6 +97,7 @@ export interface Settings {
   };
   /** الاسم واللوجو وسطر الأخبار — بتتعدل من الإعدادات ومش ثابتة في الكود */
   service?: ServiceInfo;
+  publicPage?: PublicPage;
   studentCode: { prefix: string; sequenceDigits: number; randomLength: number };
   terms: {
     firstTerm: { fromMonth: number; toMonth: number };
