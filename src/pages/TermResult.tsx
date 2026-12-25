@@ -39,6 +39,8 @@ export default function TermResult() {
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
   const [coursework, setCoursework] = useState<CourseworkScore[]>([]);
   const [examResults, setExamResults] = useState<ExamResult[]>([]);
+  /** الطلبة اللي عندهم درجة تخلف في الترم — عشان أثرها يبان مش يتخبى */
+  const [makeupStudentIds, setMakeupStudentIds] = useState<string[]>([]);
   const [sessionsPlanned, setSessionsPlanned] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -77,6 +79,9 @@ export default function TermResult() {
         setAttendance(att as unknown as AttendanceRecord[]);
         setCoursework(keepLatestAttemptRows(work, termId, index as Map<string, string>));
         // درجة التخلف بتحل محل الأصل في الحساب، والأصل بيفضل في سجل الامتحانات
+        setMakeupStudentIds(
+          Array.from(new Set((makeup as { studentId: string }[]).map((m) => m.studentId))),
+        );
         setExamResults(
           applyMakeupOverlay(
             keepLatestAttemptRows(exams, termId, index as Map<string, string>),
@@ -298,7 +303,15 @@ export default function TermResult() {
                     <td data-label="أعمال السنة">
                       {s.courseworkTotal === null ? '—' : `${s.courseworkTotal}٪`}
                     </td>
-                    <td data-label="الامتحان">{s.examPercent === null ? '—' : `${s.examPercent}٪`}</td>
+                    <td data-label="الامتحان">
+                      {s.examPercent === null ? '—' : `${s.examPercent}٪`}
+                      {makeupStudentIds.includes(s.student.id) && (
+                        <>
+                          {' '}
+                          <span className="badge badge-info">بتخلف</span>
+                        </>
+                      )}
+                    </td>
                     <td data-label="الأهلية">
                       <span className={`badge ${s.eligible ? 'badge-success' : 'badge-danger'}`}>
                         {s.eligible ? 'مؤهل' : 'غير مؤهل'}
