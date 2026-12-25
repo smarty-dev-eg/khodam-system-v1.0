@@ -4,6 +4,11 @@ import { useAuth } from '../lib/auth';
 import { listTerms } from '../lib/data';
 import { listBooks, listPendingDrafts, approveSchedule, type BookOption, type ExamScheduleDoc } from '../lib/examSchedule';
 import { listPendingRequests, listRecentAudit, type AuditEntry, type MarkRequest } from '../lib/markRequests';
+import {
+  approveResults,
+  listPendingResultDrafts,
+  type ResultCycleDoc,
+} from '../lib/resultCycle';
 import { useToast } from '../components/Toast';
 import Icon from '../components/Icon';
 import type { Term } from '../lib/types';
@@ -20,6 +25,7 @@ export default function ApprovalCenter() {
   const [books, setBooks] = useState<BookOption[]>([]);
   const [drafts, setDrafts] = useState<ExamScheduleDoc[]>([]);
   const [requests, setRequests] = useState<MarkRequest[]>([]);
+  const [resultDrafts, setResultDrafts] = useState<ResultCycleDoc[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -31,14 +37,16 @@ export default function ApprovalCenter() {
     setLoading(true);
     setError(null);
     try {
-      const [d, r, a] = await Promise.all([
+      const [d, r, a, res] = await Promise.all([
         listPendingDrafts(),
         listPendingRequests(),
         isPriest ? listRecentAudit(15) : Promise.resolve([] as AuditEntry[]),
+        listPendingResultDrafts(),
       ]);
       setDrafts(d);
       setRequests(r);
       setAudit(a);
+      setResultDrafts(res);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -67,6 +75,20 @@ export default function ApprovalCenter() {
     }
   };
 
+  const approveResultDraft = async (row: ResultCycleDoc) => {
+    if (!profile) return;
+    setBusy(true);
+    try {
+      await approveResults(row, { uid: profile.uid, name: profile.name });
+      toast.push('اتعمدت النتائج.');
+      await load();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const termName = (id: string) => terms.find((t) => t.id === id)?.name ?? id;
   const bookName = (id: string) => books.find((b) => b.id === id)?.title ?? id;
 
@@ -77,7 +99,7 @@ export default function ApprovalCenter() {
           <h1>مركز الاعتماد</h1>
           <p className="sub">
             {isPriest
-              ? 'كل اللي مستني قرارك: جداول الامتحانات وطلبات تعديل الدرجات.'
+              ? 'كل اللي مستني قرارك: جداول الامتحانات، ونتائج الترم، وطلبات تعديل الدرجات.'
               : 'حالة الاعتمادات في النظام — القرار للأب الكاهن.'}
           </p>
         </div>
@@ -94,6 +116,10 @@ export default function ApprovalCenter() {
         <div className="stat-card">
           <div className="num">{drafts.length}</div>
           <div className="lbl">جداول مستنية اعتماد</div>
+        </div>
+        <div className="stat-card">
+          <div className="num">{resultDrafts.length}</div>
+          <div className="lbl">نتائج مستنية اعتماد</div>
         </div>
         <div className="stat-card">
           <div className="num">{requests.length}</div>
@@ -159,6 +185,65 @@ export default function ApprovalCenter() {
                                 aria-label={`اعتماد جدول ${bookName(d.bookId)}`}
                                 disabled={busy}
                                 onClick={() => approveDraft(d)}
+                              >
+                                <Icon name="check" size={18} />
+                              </button>
+                            )}
+                          </div>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </div>
+
+          <div className="card">
+            <div className="card-title">
+              <Icon name="check" />
+              نتائج ترم مستنية الاعتماد
+            </div>
+            <div className="gold-line" />
+            {resultDrafts.length === 0 ? (
+              <p className="card-note">مفيش نتائج مستنية. أول ما أمين الخدمة يبعت نتائج ترم للاعتماد بتظهر هنا.</p>
+            ) : (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>الترم</th>
+                      <th>الدفعة</th>
+                      <th>النسخة</th>
+                      <th>الدارسين</th>
+                      <th>ناجح / راسب / لسه</th>
+                      <th>بعتها</th>
+                      <th> </th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {resultDrafts.map((d) => (
+                      <tr key={d.id}>
+                        <td data-label="الترم">{d.termName || termName(d.termId)}</td>
+                        <td data-label="الدفعة">{d.batchName || d.batchId}</td>
+                        <td data-label="النسخة">{d.version}</td>
+                        <td data-label="الدارسين">{d.counts.total}</td>
+                        <td data-label="ناجح / راسب / لسه">
+                          {d.counts.pass} / {d.counts.fail} / {d.counts.pending}
+                        </td>
+                        <td data-label="بعتها">{d.submittedByName || '—'}</td>
+                        <td data-label="قرار">
+                          <div className="table-actions row-acts">
+                            <Link className="btn-icon" to="/app/result" title="افتح النتائج" aria-label="افتح النتائج">
+                              <Icon name="search" size={16} />
+                            </Link>
+                            {isPriest && (
+                              <button
+                                className="btn-icon ok"
+                                title="اعتماد النتائج"
+                                aria-label={`اعتماد نتائج ${d.batchName || d.batchId}`}
+                                disabled={busy}
+                                onClick={() => approveResultDraft(d)}
                               >
                                 <Icon name="check" size={18} />
                               </button>

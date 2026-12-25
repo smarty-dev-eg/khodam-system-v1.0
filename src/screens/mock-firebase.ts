@@ -194,6 +194,22 @@ const TERM_RESULTS: any[] = [
     approvedByName: 'القمص يوحنا',
     approvedAt: '2026-12-22T09:40:00Z',
   },
+  {
+    id: '2026-T1_batch-current_v2',
+    termId: '2026-T1',
+    termName: 'الترم الأول ٢٠٢٦',
+    batchId: 'batch-current',
+    batchName: 'الدفعة الحالية',
+    version: 2,
+    status: 'draft',
+    rows: RESULT_ROWS_V1.map((r) =>
+      r.studentId === 's4' ? { ...r, examPercent: 52.5, result: 'fail' } : r,
+    ),
+    counts: RESULT_COUNTS_V1,
+    submittedBy: 'u-amin',
+    submittedByName: 'مينا فايز',
+    submittedAt: '2026-12-24T18:05:00Z',
+  },
 ];
 
 const COLLECTIONS: Record<string, any[]> = {
