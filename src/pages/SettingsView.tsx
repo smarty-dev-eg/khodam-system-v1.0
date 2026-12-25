@@ -3,6 +3,7 @@ import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../lib/auth';
 import { timeToMinutes, useSettings, type PublicPage, type ServiceInfo, type Settings } from '../lib/settings';
+import { BASE_SETTINGS } from '../lib/setupData';
 import { primeServiceInfo, SERVICE_FALLBACK, serviceInfo } from '../lib/service';
 import { resolveExamSettings } from '../lib/exams';
 import { useToast } from '../components/Toast';
@@ -79,6 +80,8 @@ export default function SettingsView() {
     // الإعدادات المحفوظة قبل ما قسم الامتحانات يتولد بترجع للقايمة الافتراضية
     clone.exams = resolveExamSettings(settings);
     clone.service = serviceInfo(settings);
+    // نفس اللي بيظهر في الصفحة التعريفية: القيم المزروعة لحد ما تتحفظ من هنا
+    clone.publicPage = { ...(BASE_SETTINGS.publicPage ?? {}), ...(settings.publicPage ?? {}) } as PublicPage;
     setDraft(clone);
   }, [settings]);
 

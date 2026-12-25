@@ -7,6 +7,7 @@ import PublicShell from '../components/PublicShell';
 import { useServiceInfo } from '../lib/service';
 import { listTerms } from '../lib/data';
 import { listBooks } from '../lib/examSchedule';
+import { BASE_SETTINGS } from '../lib/setupData';
 import Icon from '../components/Icon';
 
 /**
@@ -47,7 +48,9 @@ const dayName = (d?: number) => (typeof d === 'number' && DAY_NAMES[d] ? DAY_NAM
 export default function Landing() {
   const { settings } = useSettings();
   const service = useServiceInfo();
-  const page = settings?.publicPage;
+  // القيم المزروعة بتشتغل لحد ما الأب الكاهن يحفظ من شاشة الإعدادات،
+  // فالصفحة ما بتفضاش لو مستند الإعدادات القديم لسه مفيهوش قسم publicPage.
+  const page = settings?.publicPage ?? BASE_SETTINGS.publicPage;
   const [books, setBooks] = useState<{ id: string; title: string }[]>([]);
   const [terms, setTerms] = useState<Term[]>([]);
 
