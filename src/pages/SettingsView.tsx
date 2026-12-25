@@ -123,7 +123,23 @@ export default function SettingsView() {
   const examSubjects = draft.exams?.subjects ?? [];
   const examAvailable = examSubjects.filter((x) => x.countInTotal).reduce((sum, x) => sum + Number(x.maxScore || 0), 0);
 
+  const attendanceWeightsTotal =
+    Number(draft.attendanceWeights.attendancePercent || 0) + Number(draft.attendanceWeights.questionsPercent || 0);
+  const lectureWeightsTotal =
+    Number(draft.lectureWeights?.attendancePercent || 0) + Number(draft.lectureWeights?.questionsPercent || 0);
+
   const problems: string[] = [];
+  // أوزان الحضور والأسئلة لازم تساوي ١٠٠٪، وإلا كل نسبة حضور في النظام بتتحسب غلط
+  if (attendanceWeightsTotal !== 100) {
+    problems.push(`مجموع أوزان الحضور والأسئلة ${attendanceWeightsTotal}٪ — لازم يساوي ١٠٠٪.`);
+  }
+  // المحاضرة الواحدة بتاخد نصيبها من الـ١٠٠: ١٠٠ ÷ عدد المحاضرات (٢ محاضرة = ٥٠ لكل واحدة)
+  const lectureShare = Math.round(100 / Math.max(1, Number(draft.lecturesPerSession) || 1));
+  if (lectureWeightsTotal !== lectureShare) {
+    problems.push(
+      `مجموع أوزان المحاضرة الواحدة ${lectureWeightsTotal}٪ — لازم يساوي ${lectureShare}٪ (حضور + أسئلة) على ${draft.lecturesPerSession} محاضرات.`,
+    );
+  }
   if (workWeightsTotal !== 100) {
     problems.push(`مجموع أوزان أعمال السنة ${workWeightsTotal}٪ — لازم يساوي ١٠٠٪.`);
   }

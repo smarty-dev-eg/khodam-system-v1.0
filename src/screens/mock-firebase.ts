@@ -47,6 +47,7 @@ const BATCHES = [{ id: 'batch-current', name: 'الدفعة الحالية', int
 const SERVANTS = [{ id: 'u-servant', name: 'بيشوي سمير', email: 'servant@khodam.local', role: 'servant' }];
 
 const SESSIONS = [
+  { id: 'sess-today', offeringId: 'batch-current', date: '2026-12-25', status: 'scheduled', lectures: [{ no: 1 }, { no: 2 }] },
   { id: 'sess-1', offeringId: 'batch-current', date: '2026-12-19', status: 'held', lectures: [{ no: 1 }, { no: 2 }] },
 ];
 
@@ -54,6 +55,8 @@ const ATTENDANCE = [
   { id: 'a1', studentId: 's1', sessionId: 'sess-1', date: '2026-12-19', arrivedAt: '18:00', lectures: [{ status: 'present', absenceUnits: 0, questionsScore: 10 }, { status: 'present', absenceUnits: 0, questionsScore: 9 }], questionsScore: 19, fullAbsence: false },
   { id: 'a2', studentId: 's2', sessionId: 'sess-1', date: '2026-12-19', arrivedAt: '18:35', lectures: [{ status: 'present', absenceUnits: 0.25, questionsScore: 8 }, { status: 'present', absenceUnits: 0, questionsScore: 7 }], questionsScore: 15, fullAbsence: false },
   { id: 'a3', studentId: 's4', sessionId: 'sess-1', date: '2026-12-19', arrivedAt: '', lectures: [{ status: 'absent', absenceUnits: 1, questionsScore: 0 }, { status: 'absent', absenceUnits: 1, questionsScore: 0 }], questionsScore: 0, fullAbsence: true },
+  // متأخر ٣٥ دقيقة في سبت اليوم — عشان شاشة الحضور تتعرض بحالة «متأخر» في الصور
+  { id: 'a4', studentId: 's2', sessionId: 'sess-today', date: '2026-12-25', arrivedAt: '18:35', lectures: [{ status: 'partial', absenceUnits: 0.25, questionsScore: 8 }, { status: 'present', absenceUnits: 0, questionsScore: 7 }], questionsScore: 15, fullAbsence: false },
 ];
 
 const NOTE_ITEMS: Record<string, boolean> = {
