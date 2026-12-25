@@ -167,6 +167,35 @@ const ATTEMPTS = [
   { id: 's2_a2', studentId: 's2', studentName: 'أندرو ميلاد', termId: '2027-T2', bookId: 'book-2', bookTitle: 'الكتاب الثاني', batchId: 'batch-current', sequence: 2, status: 'repeating' },
 ];
 
+const RESULT_ROWS_V1 = [
+  { studentId: 's1', studentName: 'مارك رامي', studentCode: 'KH-27-0001-AB12', attendancePercent: 97.5, courseworkTotal: 91.4, examPercent: 82.25, eligible: true, result: 'pass', reasons: [] },
+  { studentId: 's2', studentName: 'أندرو ميلاد', studentCode: 'KH-27-0002-CD34', attendancePercent: 81.25, courseworkTotal: 53.6, examPercent: 34.63, eligible: false, result: 'fail', reasons: ['أعمال السنة 53.6٪ أقل من 55٪'] },
+  { studentId: 's3', studentName: 'كيرلس عماد', studentCode: 'KH-27-0003-EF56', attendancePercent: 0, courseworkTotal: null, examPercent: null, eligible: false, result: 'pending', reasons: ['مفيش حضور مسجّل', 'أعمال السنة لسه ما اترصدتش'] },
+  { studentId: 's4', studentName: 'يوسف نبيل', studentCode: 'KH-27-0004-GH78', attendancePercent: 0, courseworkTotal: 57, examPercent: 45.38, eligible: false, result: 'fail', reasons: ['الحضور 0٪ أقل من 65٪'] },
+];
+
+const RESULT_COUNTS_V1 = { total: 4, pass: 1, fail: 2, pending: 1, eligible: 1 };
+
+const TERM_RESULTS: any[] = [
+  {
+    id: '2026-T1_batch-current_v1',
+    termId: '2026-T1',
+    termName: 'الترم الأول ٢٠٢٦',
+    batchId: 'batch-current',
+    batchName: 'الدفعة الحالية',
+    version: 1,
+    status: 'approved',
+    rows: RESULT_ROWS_V1,
+    counts: RESULT_COUNTS_V1,
+    submittedBy: 'u-amin',
+    submittedByName: 'مينا فايز',
+    submittedAt: '2026-12-21T10:15:00Z',
+    approvedBy: 'u-priest',
+    approvedByName: 'القمص يوحنا',
+    approvedAt: '2026-12-22T09:40:00Z',
+  },
+];
+
 const COLLECTIONS: Record<string, any[]> = {
   users: ACCOUNTS,
   roles: ROLES,
@@ -182,6 +211,7 @@ const COLLECTIONS: Record<string, any[]> = {
   workScores: COURSEWORK,
   examResults: EXAM_RESULTS,
   examSchedules: EXAM_SCHEDULES,
+  termResults: TERM_RESULTS,
   examMarkRequests: MARK_REQUESTS,
   notifications: NOTIFICATIONS,
   attempts: ATTEMPTS,

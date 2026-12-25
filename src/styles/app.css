@@ -112,3 +112,10 @@ input[type='date'] { min-height: 44px; }
 .notif-item-body { font-size: 12px; opacity: 0.8; margin-top: 2px; }
 .notif-link { background: none; border: 0; color: var(--wine); font-weight: 700; font-size: 12px; cursor: pointer; padding: 4px 0 0; font-family: inherit; }
 .notif-mark-all { width: 100%; border: 0; border-top: 1px solid var(--line); background: none; padding: 10px; font-family: inherit; font-size: 12.5px; font-weight: 700; color: var(--navy); cursor: pointer; }
+
+/* دورة اعتماد النتائج: حالة النسخة، سطر التفاصيل، وأزرار الإرسال/الاعتماد */
+.badge-muted { background: #eef1f5; color: #5a6473; }
+.cycle-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 12px 0 4px; }
+.cycle-line { font-size: 12.5px; opacity: 0.85; text-align: right; }
+.cycle-acts { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; margin-top: 12px; }
+.warn-line { color: var(--wine); }

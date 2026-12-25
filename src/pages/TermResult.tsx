@@ -8,6 +8,18 @@ import { listExamResultsForTerm, resolveExamSettings, type ExamResult } from '..
 import { evaluateTerm, type StudentTermState } from '../lib/eligibility';
 import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
 import type { CourseworkScore } from '../lib/coursework';
+import {
+  approveResults,
+  changedRows,
+  countRows,
+  latestCycle,
+  listResultCyclesForTerm,
+  nextVersion,
+  snapshotRows,
+  submitResults,
+  type ResultCycleDoc,
+} from '../lib/resultCycle';
+import { useToast } from '../components/Toast';
 import Icon from '../components/Icon';
 import type { AttendanceRecord, Batch, Student, Term } from '../lib/types';
 
@@ -17,6 +29,7 @@ import type { AttendanceRecord, Batch, Student, Term } from '../lib/types';
 export default function TermResult() {
   const { profile } = useAuth();
   const { settings } = useSettings();
+  const toast = useToast();
 
   const [terms, setTerms] = useState<Term[]>([]);
   const [termId, setTermId] = useState('');
@@ -29,6 +42,8 @@ export default function TermResult() {
   const [sessionsPlanned, setSessionsPlanned] = useState(0);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [cycles, setCycles] = useState<ResultCycleDoc[]>([]);
+  const [busy, setBusy] = useState(false);
 
   const isStudent = profile?.role === 'student';
   const exam = resolveExamSettings(settings);
@@ -67,6 +82,18 @@ export default function TermResult() {
       .finally(() => setLoading(false));
   }, [settings, termId]);
 
+  const loadCycles = () => {
+    if (!termId) return;
+    listResultCyclesForTerm(termId)
+      .then(setCycles)
+      .catch(() => setCycles([]));
+  };
+
+  useEffect(() => {
+    loadCycles();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [termId]);
+
   const states = useMemo<StudentTermState[]>(() => {
     if (!settings) return [];
     const pool = isStudent
@@ -84,6 +111,65 @@ export default function TermResult() {
       exam,
     }).sort((a, b) => a.student.name.localeCompare(b.student.name, 'ar'));
   }, [settings, students, attendance, sessionsPlanned, coursework, examResults, exam, batchId, isStudent, profile?.linkedId]);
+
+  const canSubmit = profile?.role === 'amin' || profile?.role === 'developer';
+  const canApprove = profile?.role === 'priest';
+  const termNameOf = (id: string) => terms.find((t) => t.id === id)?.name ?? id;
+  const batchNameOf = (id: string) => batches.find((b) => b.id === id)?.name ?? id;
+
+  const draft = batchId ? latestCycle(cycles, batchId, 'draft') : null;
+  const approved = batchId ? latestCycle(cycles, batchId, 'approved') : null;
+  const currentRows = snapshotRows(states);
+  const currentCounts = countRows(currentRows);
+  const changedSinceApproved = approved ? changedRows(approved.rows, currentRows) : 0;
+  const draftDiff = draft ? changedRows(draft.rows, currentRows) : 0;
+
+  const stamp = (v: unknown) => {
+    const d =
+      (v as { toDate?: () => Date })?.toDate?.() ??
+      (typeof v === 'string' || typeof v === 'number' ? new Date(v) : null);
+    if (!d || Number.isNaN(d.getTime())) return '';
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  };
+
+  const sendForApproval = async () => {
+    if (!profile || !termId || !batchId || states.length === 0) return;
+    setBusy(true);
+    setError(null);
+    try {
+      const version = nextVersion(cycles, batchId);
+      await submitResults({
+        termId,
+        termName: termNameOf(termId),
+        batchId,
+        batchName: batchNameOf(batchId),
+        version,
+        rows: currentRows,
+        actor: { uid: profile.uid, name: profile.name },
+      });
+      toast.push('اتبعتت النتائج للاعتماد.');
+      loadCycles();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const approveDraft = async () => {
+    if (!profile || !draft) return;
+    setBusy(true);
+    setError(null);
+    try {
+      await approveResults(draft, { uid: profile.uid, name: profile.name });
+      toast.push('اتعمدت النتائج.');
+      loadCycles();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
 
   if (!settings) {
     return (
@@ -228,6 +314,66 @@ export default function TermResult() {
           <p className="footnote">
             الأهلية = الحضور وأعمال السنة في حدود الإعدادات. النتيجة = درجة الامتحان مقابل نسبة النجاح،
             والأهلية شرط قبلها. الأرقام دي محسوبة، مش مكتوبة.
+          </p>
+        </div>
+      )}
+
+      {!isStudent && (
+        <div className="card">
+          <div className="card-title">
+            <Icon name="check" />
+            اعتماد نتائج الترم
+          </div>
+          <div className="gold-line" />
+          <div className="cycle-head">
+            <span className={`badge ${draft ? 'badge-warning' : approved ? 'badge-success' : 'badge-muted'}`}>
+              {draft ? 'مسودة مستنية الاعتماد' : approved ? 'معتمدة ومقفولة' : 'لسه ما اتبعتتش'}
+            </span>
+            <span className="cycle-line">
+              {draft
+                ? `النسخة ${draft.version} · بعتها ${draft.submittedByName || 'أمين الخدمة'}${stamp(draft.submittedAt) ? ` في ${stamp(draft.submittedAt)}` : ''} · ${draft.counts.total} دارس (${draft.counts.pass} ناجح · ${draft.counts.fail} راسب · ${draft.counts.pending} لسه)`
+                : approved
+                  ? `النسخة ${approved.version} · اعتمدها ${approved.approvedByName || 'الأب الكاهن'}${stamp(approved.approvedAt) ? ` في ${stamp(approved.approvedAt)}` : ''} · ${approved.counts.total} دارس (${approved.counts.pass} ناجح · ${approved.counts.fail} راسب · ${approved.counts.pending} لسه)`
+                  : `${batchNameOf(batchId) || 'الدفعة'} لسه ما اتبعتتش للاعتماد في الترم ده.`}
+            </span>
+          </div>
+
+          {draft && draftDiff > 0 && (
+            <p className="footnote warn-line">
+              فيه {draftDiff} دارس اتغيرت أرقامهم بعد ما المسودة اتبعتت. لو اعتمدت دلوقتي، اللي هيتقفل هو المسودة زي ما اتبعتت.
+            </p>
+          )}
+          {approved && changedSinceApproved > 0 && (
+            <p className="footnote warn-line">
+              النسخة {approved.version} معتمدة ومقفولة، لكن {changedSinceApproved} دارس اتغيرت نتيجتهم بعدها.
+              التعديل ما بيمسّش المعتمد — ابعت نسخة جديدة لو الأرقام الجديدة هي الصح.
+            </p>
+          )}
+          {approved && changedSinceApproved === 0 && (
+            <p className="footnote">الأرقام المعتمدة مطابقة للحساب الحالي.</p>
+          )}
+
+          <div className="cycle-acts">
+            {canSubmit && (
+              <button className="btn btn-primary" onClick={sendForApproval} disabled={busy || states.length === 0}>
+                <Icon name="check" size={16} />
+                {approved ? `إرسال نسخة جديدة (${nextVersion(cycles, batchId)}) للاعتماد` : 'إرسال النتائج للاعتماد'}
+              </button>
+            )}
+            {canApprove && draft && (
+              <button className="btn btn-primary" onClick={approveDraft} disabled={busy}>
+                <Icon name="check" size={16} /> اعتماد النسخة {draft.version}
+              </button>
+            )}
+            {canApprove && !draft && (
+              <p className="card-note">مفيش مسودة مستنية اعتماد في الترم ده للدفعة دي.</p>
+            )}
+            {!canSubmit && !canApprove && (
+              <p className="card-note">الإرسال لأمين الخدمة، والاعتماد للأب الكاهن.</p>
+            )}
+          </div>
+          <p className="footnote">
+            الشاشة بتحسب، والاعتماد بيسجّل صورة من الحساب. بعد الاعتماد النسخة بتتقفل، وأي تعديل بعدها بيبقى نسخة جديدة برقم أكبر.
           </p>
         </div>
       )}

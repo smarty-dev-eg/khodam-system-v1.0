@@ -259,6 +259,33 @@ service cloud.firestore {
       allow delete: if isRole('developer');
     }
 
+    // نتائج الترم بدورة اعتماد: الأمين بيبعت مسودة، والأب الكاهن بيعتمدها،
+    // وبعد الاعتماد النسخة مقفولة — التعديل بيبقى نسخة جديدة برقم أكبر.
+    // الأرقام جوه الصفوف صورة من الحساب وقت الإرسال، والقواعد بتمنع تغييرها
+    // وقت الاعتماد، فالمعتمد شاهد على اللي اتسلّم بالظبط.
+    match /termResults/{id} {
+      allow read: if isServant();
+      allow create: if (isRole('amin') || isRole('developer')) &&
+        request.resource.data.status == 'draft' &&
+        request.resource.data.submittedBy == request.auth.uid;
+      allow update: if resource.data.status == 'draft' && (
+        ((isRole('amin') || isRole('developer')) &&
+         request.resource.data.status == 'draft' &&
+         request.resource.data.version == resource.data.version &&
+         request.resource.data.termId == resource.data.termId &&
+         request.resource.data.batchId == resource.data.batchId) ||
+        (isRole('priest') &&
+         request.resource.data.status == 'approved' &&
+         request.resource.data.rows == resource.data.rows &&
+         request.resource.data.counts == resource.data.counts &&
+         request.resource.data.version == resource.data.version &&
+         request.resource.data.termId == resource.data.termId &&
+         request.resource.data.batchId == resource.data.batchId &&
+         request.resource.data.submittedBy == resource.data.submittedBy)
+      );
+      allow delete: if isRole('developer');
+    }
+
     // درجة المادة = درجة الامتحان بس. نفس شكل workScores: القيادة والمساعد
     // والخادم المسؤول عن الدارس بيكتبوا، والدارس يقرا درجاته هو بس،
     // وكل كتابة لازم تحمل الكاتب في recordedBy.
