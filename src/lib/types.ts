@@ -56,6 +56,8 @@ export interface Student {
   joinedTermId?: string;
   /** الخدام المسؤولين عن الدارس ده (uid) — القواعد بتعتمد عليهم في القراءة */
   servantIds?: string[];
+  /** آخر مستوى تنبيه غياب اتبعت للدارس — عشان التنبيه ما يتكررش على نفس المستوى */
+  absenceAlertLevel?: 'ok' | 'warning' | 'over';
   // ---------- استمارة الدارس ----------
   gender?: 'male' | 'female';
   birthDate?: string;

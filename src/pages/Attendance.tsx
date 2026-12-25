@@ -5,7 +5,9 @@ import { useAuth } from '../lib/auth';
 import { useSettings } from '../lib/settings';
 import {
   ensureSession,
+  listAllAttendance,
   listAttendanceForSession,
+  listSessions,
   listBatches,
   listStudents,
   markSessionHeld,
@@ -13,6 +15,7 @@ import {
   type AttendanceDraft,
 } from '../lib/data';
 import { lectureAbsences, lecturePercent, minutesLate } from '../lib/attendance';
+import { maybeRaiseAbsenceAlert, standingsFor } from '../lib/absence';
 import { arabicDate, nowTime, todayISO, weekdayIndex } from '../lib/dates';
 import { Link } from 'react-router-dom';
 import type { Batch, Session, Student } from '../lib/types';
@@ -204,6 +207,19 @@ export default function Attendance() {
       });
       await saveAttendance(drafts, profile.uid);
       await markSessionHeld(created.id);
+      // تنبيه الغياب: بيتحسب بعد الحفظ وبيتبعت مرة عند التحذير ومرة عند التعدية
+      try {
+        const [allRecords, allSessions] = await Promise.all([listAllAttendance(), listSessions()]);
+        const list = standingsFor(students, allRecords as never, settings!, allSessions.length);
+        for (const st of list) {
+          const student = students.find((x) => x.id === st.studentId);
+          if (student && st.status !== 'ok') {
+            await maybeRaiseAbsenceAlert(student, st, { uid: profile.uid, name: profile.name });
+          }
+        }
+      } catch {
+        /* التنبيه مش بيمنع حفظ الحضور */
+      }
       setMessage(`اتسجل حضور ${drafts.length} دارس لسبت ${arabicDate(date)} — أسئلة لكل محاضرة.`);
     } catch (e) {
       setError((e as Error).message);

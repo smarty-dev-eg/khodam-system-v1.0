@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import { listAllAttendance, listBatches, listStudents } from '../lib/data';
+import { listAllAttendance, listBatches, listSessions, listStudents } from '../lib/data';
+import { standingFor, STANDING_CLASS, STANDING_LABEL } from '../lib/absence';
 import type { Batch, Student } from '../lib/types';
 import { useSettings } from '../lib/settings';
 import { summarizeAttendance } from '../lib/attendance';
@@ -28,15 +29,17 @@ export default function Students() {
   const [q, setQ] = useState(params.get('q') ?? '');
   const [batchFilter, setBatchFilter] = useState('');
   const [attendance, setAttendance] = useState<Record<string, AttendanceRecord[]>>({});
+  const [sessionsPlanned, setSessionsPlanned] = useState(0);
   const { settings } = useSettings();
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
-    Promise.all([listStudents(), listBatches(), listAllAttendance()])
-      .then(([s, b, records]) => {
+    Promise.all([listStudents(), listBatches(), listAllAttendance(), listSessions()])
+      .then(([s, b, records, sessions]) => {
         setStudents(s);
         setBatches(b);
+        setSessionsPlanned(sessions.length);
         const grouped: Record<string, AttendanceRecord[]> = {};
         for (const rec of records) {
           const row = rec as unknown as AttendanceRecord;
@@ -62,6 +65,14 @@ export default function Students() {
     if (!settings || records.length === 0) return '—';
     const summary = summarizeAttendance(records, settings, records.length);
     return `${summary.percent}% · ${records.length} سبت`;
+  };
+
+  /** موقف الدارس من حدود الغياب — نفس الكلمات اللي في اللوحة. */
+  const standingOf = (studentId: string) => {
+    if (!settings) return null;
+    const records = attendance[studentId] ?? [];
+    if (records.length === 0) return null;
+    return standingFor(records, settings, Math.max(sessionsPlanned, records.length), studentId);
   };
 
   const filtered = useMemo(() => {
@@ -159,6 +170,7 @@ export default function Students() {
                   <th>الكود</th>
                   <th>الدفعة</th>
                   <th>الحضور</th>
+                  <th>الغياب</th>
                   <th>الحالة</th>
                   <th style={{ width: '1%' }}> </th>
                 </tr>
@@ -175,6 +187,22 @@ export default function Students() {
                     </td>
                     <td data-label="الدفعة">{batchName(s.batchId)}</td>
                     <td data-label="الحضور">{percentFor(s.id)}</td>
+                    <td data-label="الغياب">
+                      {(() => {
+                        const st = standingOf(s.id);
+                        if (!st) return '—';
+                        return (
+                          <>
+                            <span className={`badge ${STANDING_CLASS[st.status]}`}>
+                              {STANDING_LABEL[st.status]}
+                            </span>
+                            <div className="cw-last">
+                              {st.absentUnits} / {st.scatteredLimit} وحدة
+                            </div>
+                          </>
+                        );
+                      })()}
+                    </td>
                     <td data-label="الحالة">
                       <span className={STATUS_CHIP[s.status]}>{STATUS_LABEL[s.status]}</span>
                     </td>

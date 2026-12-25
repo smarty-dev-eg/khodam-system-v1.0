@@ -12,6 +12,7 @@ import {
 import { previewStudentCode } from '../lib/codes';
 import { useSettings } from '../lib/settings';
 import { summarizeAttendance } from '../lib/attendance';
+import { standingFor, STANDING_CLASS, STANDING_LABEL } from '../lib/absence';
 import { useToast } from '../components/Toast';
 import Icon from '../components/Icon';
 import {
@@ -386,6 +387,24 @@ export default function StudentEditor() {
             <div className="n">{summary.fullAbsences}</div>
             <div className="l">سبت غياب كامل</div>
           </div>
+          {settings && (
+            <div className="stat">
+              {(() => {
+                const st = standingFor(attendance, settings, attendance.length, id ?? '');
+                return (
+                  <>
+                    <div className="n phrase" style={{ fontSize: '1.1rem' }}>
+                      <span className={`badge ${STANDING_CLASS[st.status]}`}>{STANDING_LABEL[st.status]}</span>
+                    </div>
+                    <div className="l">
+                      حد الغياب {st.absentUnits} / {st.scatteredLimit} وحدة · متواصل {st.consecutive} /{' '}
+                      {st.consecutiveLimit}
+                    </div>
+                  </>
+                );
+              })()}
+            </div>
+          )}
         </div>
       )}
 

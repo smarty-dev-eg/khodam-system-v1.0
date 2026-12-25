@@ -1,3 +1,6 @@
+import { doc, updateDoc } from 'firebase/firestore';
+import { db } from './firebase';
+import { notifyRole, notifyUser } from './notifications';
 import type { AttendanceRecord, Student } from './types';
 import type { Settings } from './settings';
 
@@ -75,3 +78,41 @@ export const STANDING_CLASS: Record<StandingStatus, string> = {
   warning: 'badge-warning',
   over: 'badge-danger',
 };
+
+
+const RANK: Record<StandingStatus, number> = { ok: 0, warning: 1, over: 2 };
+
+/**
+ * تنبيه الغياب: بيتكتب مرة عند الوصول لحد التحذير، ومرة تانية عند تعدّيه.
+ * بيروح للخادم المسؤول عن الدارس ولأمين الخدمة، والمستوى بيتسجل على ملف الدارس
+ * عشان الحضور اللي بعده ما يبعتش نفس التنبيه تاني.
+ */
+export async function maybeRaiseAbsenceAlert(
+  student: Student,
+  standing: Standing,
+  actor: { uid: string; name: string },
+): Promise<boolean> {
+  const previous = student.absenceAlertLevel ?? 'ok';
+  if (RANK[standing.status] <= RANK[previous]) return false;
+
+  await updateDoc(doc(db, 'students', student.id), { absenceAlertLevel: standing.status });
+
+  const title =
+    standing.status === 'over' ? 'دارس عدّى حد الغياب' : 'دارس قرب من حد الغياب';
+  const body =
+    `${student.name}: غياب ${standing.absentUnits} وحدة (الحد ${standing.scatteredLimit}) · ` +
+    `متواصل ${standing.consecutive} (الحد ${standing.consecutiveLimit}) · حضور ${standing.attendancePercent}٪.`;
+
+  for (const servantId of student.servantIds ?? []) {
+    await notifyUser(
+      { toUserId: servantId, title, body, kind: 'absence', link: '/app/students' },
+      actor,
+    ).catch(() => undefined);
+  }
+  await notifyRole(
+    { toRole: 'amin', title, body, kind: 'absence', link: '/app/students' },
+    actor,
+  ).catch(() => undefined);
+
+  return true;
+}

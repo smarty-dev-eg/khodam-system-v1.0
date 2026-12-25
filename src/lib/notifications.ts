@@ -14,7 +14,7 @@ export interface AppNotification {
   id: string;
   title: string;
   body: string;
-  kind: 'markRequest' | 'markDecision' | 'schedule' | 'term';
+  kind: 'markRequest' | 'markDecision' | 'schedule' | 'term' | 'absence';
   link?: string;
   toUserId?: string;
   toRole?: Role;
