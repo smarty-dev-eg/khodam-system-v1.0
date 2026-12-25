@@ -4,6 +4,13 @@ import { db } from '../lib/firebase';
 import { useAuth } from '../lib/auth';
 import { timeToMinutes, useSettings, type PublicPage, type ServiceInfo, type Settings } from '../lib/settings';
 import { BASE_SETTINGS } from '../lib/setupData';
+import { resolveExamSettings as resolveExamForPolicy } from '../lib/exams';
+import {
+  diffPolicies,
+  listPolicyVersions,
+  recordPolicyChanges,
+  type PolicyVersion,
+} from '../lib/policies';
 import { primeServiceInfo, SERVICE_FALLBACK, serviceInfo } from '../lib/service';
 import { resolveExamSettings } from '../lib/exams';
 import { useToast } from '../components/Toast';
@@ -73,6 +80,13 @@ export default function SettingsView() {
   const [draft, setDraft] = useState<Settings | null>(null);
   const [busy, setBusy] = useState(false);
   const [saveError, setSaveError] = useState<string | null>(null);
+  const [policyReason, setPolicyReason] = useState('');
+  const [effectiveFrom, setEffectiveFrom] = useState(new Date().toISOString().slice(0, 10));
+  const [versions, setVersions] = useState<PolicyVersion[]>([]);
+
+  useEffect(() => {
+    listPolicyVersions().then(setVersions).catch(() => undefined);
+  }, []);
 
   useEffect(() => {
     if (!settings) return;
@@ -203,6 +217,17 @@ export default function SettingsView() {
     }
   });
 
+  // السياسات اللي اتغيرت في الشاشة دي — بتتسجل في سجل السريان وقت الحفظ
+  const policyChanges = settings
+    ? diffPolicies({ ...settings, exams: resolveExamForPolicy(settings) }, draft)
+    : [];
+  if (policyChanges.length && policyReason.trim().length < 6) {
+    problems.push('في سياسة اتغيرت — اكتب سبب التغيير (٦ حروف على الأقل) قبل الحفظ، ده اللي هيتسجل في سجل السريان.');
+  }
+  if (policyChanges.length && !effectiveFrom) {
+    problems.push('حدد تاريخ سريان التغيير.');
+  }
+
   const save = async () => {
     if (!profile) return;
     if (problems.length) {
@@ -218,6 +243,15 @@ export default function SettingsView() {
         { merge: true },
       );
       if (draft.service) primeServiceInfo(serviceInfo(draft));
+      if (policyChanges.length) {
+        await recordPolicyChanges(
+          policyChanges,
+          { effectiveFrom, reason: policyReason },
+          { uid: profile.uid, name: profile.name || profile.email },
+        );
+        setPolicyReason('');
+        setVersions(await listPolicyVersions());
+      }
       toast.push('اتحفظت الإعدادات.');
     } catch (e) {
       setSaveError((e as Error).message);
@@ -252,6 +286,65 @@ export default function SettingsView() {
       <div className="warning-msg">
         الأرقام دي هي اللي شاشات أعمال السنة والامتحانات والنتيجة والأهلية بتقرا منها. أي تعديل هنا
         بيسري على الرصد الجديد، والدرجات المرصودة قبل كده بتحتفظ بالوزن والدرجة العظمى اللي اتحسبت بيهم.
+      </div>
+
+      <div className="card">
+        <div className="card-title">
+          <Icon name="clipboard" />
+          سريان السياسات
+        </div>
+        <div className="gold-line" />
+        <p className="card-note">
+          أي تغيير في سياسة (أوزان، حدود، أهلية، نوتة، أعمال سنة، امتحانات) بيتسجل هنا بتاريخ سريانه
+          وصاحب قراره وسببه والقيمة القديمة والجديدة. نتائج الترمات المعتمدة قبل التغيير ما بتتغيرش.
+        </p>
+        {policyChanges.length > 0 ? (
+          <>
+            <div className="warn-line">
+              هيتسجل {policyChanges.length} تغيير في السياسات:
+              <ul>
+                {policyChanges.map((c) => (
+                  <li key={c.key}>
+                    {c.label}: من «{c.previousValue}» إلى «{c.newValue}»
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="form-grid">
+              <div className="form-group">
+                <label htmlFor="policyReason">سبب التغيير</label>
+                <input
+                  id="policyReason"
+                  value={policyReason}
+                  onChange={(e) => setPolicyReason(e.target.value)}
+                  placeholder="مثال: قرار مجلس الخدمة بزيادة وزن الأسئلة"
+                />
+              </div>
+              <div className="form-group">
+                <label htmlFor="effectiveFrom">تاريخ السريان</label>
+                <input
+                  id="effectiveFrom"
+                  type="date"
+                  value={effectiveFrom}
+                  onChange={(e) => setEffectiveFrom(e.target.value)}
+                />
+              </div>
+            </div>
+          </>
+        ) : (
+          <p className="footnote">مفيش تغيير في السياسات في الشاشة دي دلوقتي.</p>
+        )}
+        {versions.length > 0 && (
+          <div className="form-section">
+            <div className="section-header">آخر التغييرات المسجلة</div>
+            {versions.slice(0, 6).map((v) => (
+              <div key={v.id} className="footnote">
+                <b>{v.label}</b> — من «{v.previousValue}» إلى «{v.newValue}» · ساري من {v.effectiveFrom} ·{' '}
+                {v.approvedByName} · {v.reason}
+              </div>
+            ))}
+          </div>
+        )}
       </div>
 
       <div className="card">

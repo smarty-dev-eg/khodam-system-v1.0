@@ -360,6 +360,12 @@ const MAKEUP_RESULTS = [
   { id: 'mk1_s2_humanDevelopment', sittingId: 'mk1', studentId: 's2', studentName: 'أندرو ميلاد', termId: '2026-T1', attemptId: 's2_a1', subjectKey: 'humanDevelopment', subjectLabel: 'تنمية بشرية', originalMark: 47, mark: 64, maxScore: 100, recordedByName: 'مينا فايز' },
 ];
 
+
+const POLICY_VERSIONS = [
+  { id: 'pv1', key: 'notes', label: 'قواعد النوتة الروحية', previousValue: 'إنجيل وصلاة 60٪ · اعتراف 2 · تناول 1 · حرمان بعد 4 شهور', newValue: 'إنجيل وصلاة 65٪ · اعتراف 3 · تناول 2 · حرمان بعد 3 شهور', effectiveFrom: '2026-12-01', reason: 'قرار مجلس الخدمة بعد مراجعة الترم الأول', approvedByName: 'القمص يوحنا' },
+  { id: 'pv2', key: 'attendanceWeights', label: 'أوزان الحضور والأسئلة', previousValue: 'حضور 60٪ + أسئلة 40٪', newValue: 'حضور 50٪ + أسئلة 50٪', effectiveFrom: '2026-11-15', reason: 'تسوية وزن الأسئلة مع الحضور', approvedByName: 'القمص يوحنا' },
+];
+
 const COLLECTIONS: Record<string, any[]> = {
   users: ACCOUNTS,
   roles: ROLES,
@@ -383,6 +389,7 @@ const COLLECTIONS: Record<string, any[]> = {
   corrections: CORRECTIONS,
   makeupSittings: MAKEUP_SITTINGS,
   makeupResults: MAKEUP_RESULTS,
+  policyVersions: POLICY_VERSIONS,
   studentLeaves: STUDENT_LEAVES,
   terms: [{ id: '2026-T1', name: 'الترم الأول ٢٠٢٦', startDate: '2026-07-01', endDate: '2026-12-31' }],
   books: [{ id: 'book-1', number: 1, title: 'الكتاب الأول' }],

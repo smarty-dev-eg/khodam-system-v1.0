@@ -142,6 +142,19 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // ---------------- سريان السياسات ----------------
+    // سجل غير قابل للتعديل: كل تغيير سياسة بيتكتب مرة واحدة بتاريخ سريانه
+    // وصاحب قراره وسببه. مفيش تحديث، والحذف لمسؤول النظام بس.
+    match /policyVersions/{id} {
+      allow read: if isServant();
+      allow create: if (isRole('priest') || isRole('developer')) &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() >= 6 &&
+        request.resource.data.effectiveFrom is string;
+      allow update: if false;
+      allow delete: if isRole('developer');
+    }
+
     // ---------------- امتحانات التخلفات ----------------
     // لجنة منفصلة عن جدول الامتحانات، ودرجة التخلف مستند مستقل مربوط بالمحاولة.
     // الدرجة الأصلية في examResults ما بتتغيرش من هنا.
