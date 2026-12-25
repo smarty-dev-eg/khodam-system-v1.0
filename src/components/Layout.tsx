@@ -88,6 +88,9 @@ export default function Layout() {
     ...(can.recordExams(profile.role) || profile.role === 'priest'
       ? [{ to: '/app/exams', label: 'درجات الامتحانات', icon: 'clipboard' as const }]
       : []),
+    ...(['servant', 'amin', 'assistant', 'priest', 'developer'].includes(profile.role)
+      ? [{ to: '/app/makeup', label: 'امتحانات التخلفات', icon: 'refresh' as const }]
+      : []),
     ...(can.viewResults(profile.role)
       ? [{ to: '/app/result', label: 'النتيجة والأهلية', icon: 'chart' as const }]
       : []),

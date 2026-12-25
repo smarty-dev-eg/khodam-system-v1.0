@@ -5,6 +5,7 @@ import { useSettings } from '../lib/settings';
 import { listAllAttendance, listBatches, listSessions, listStudents, listTerms } from '../lib/data';
 import { listCourseworkForTerm } from '../lib/coursework';
 import { listExamResultsForTerm, resolveExamSettings, type ExamResult } from '../lib/exams';
+import { applyMakeupOverlay, listMakeupResults, makeupOverlay } from '../lib/makeupExams';
 import { evaluateTerm, type StudentTermState } from '../lib/eligibility';
 import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
 import type { CourseworkScore } from '../lib/coursework';
@@ -69,12 +70,19 @@ export default function TermResult() {
       listExamResultsForTerm(termId),
       listSessions(),
       loadAttemptIndex(termId).catch(() => new Map<string, string>()),
+      listMakeupResults(undefined, termId).catch(() => []),
     ])
-      .then(([all, att, work, exams, sessions, index]) => {
+      .then(([all, att, work, exams, sessions, index, makeup]) => {
         setStudents(all);
         setAttendance(att as unknown as AttendanceRecord[]);
         setCoursework(keepLatestAttemptRows(work, termId, index as Map<string, string>));
-        setExamResults(keepLatestAttemptRows(exams, termId, index as Map<string, string>));
+        // درجة التخلف بتحل محل الأصل في الحساب، والأصل بيفضل في سجل الامتحانات
+        setExamResults(
+          applyMakeupOverlay(
+            keepLatestAttemptRows(exams, termId, index as Map<string, string>),
+            makeupOverlay(makeup as never),
+          ) as ExamResult[],
+        );
         setSessionsPlanned(sessions.length);
       })
       .catch((e: Error) => setError(e.message))

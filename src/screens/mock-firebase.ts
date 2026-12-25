@@ -351,6 +351,15 @@ const CORRECTIONS = [
   },
 ];
 
+
+const MAKEUP_SITTINGS = [
+  { id: 'mk1', termId: '2026-T1', date: '2027-01-23', time: '18:00', note: 'لجنة التخلفات — قاعة التسبيح', createdByName: 'مينا فايز' },
+];
+
+const MAKEUP_RESULTS = [
+  { id: 'mk1_s2_humanDevelopment', sittingId: 'mk1', studentId: 's2', studentName: 'أندرو ميلاد', termId: '2026-T1', attemptId: 's2_a1', subjectKey: 'humanDevelopment', subjectLabel: 'تنمية بشرية', originalMark: 47, mark: 64, maxScore: 100, recordedByName: 'مينا فايز' },
+];
+
 const COLLECTIONS: Record<string, any[]> = {
   users: ACCOUNTS,
   roles: ROLES,
@@ -372,6 +381,8 @@ const COLLECTIONS: Record<string, any[]> = {
   attempts: ATTEMPTS,
   applications: APPLICATIONS,
   corrections: CORRECTIONS,
+  makeupSittings: MAKEUP_SITTINGS,
+  makeupResults: MAKEUP_RESULTS,
   studentLeaves: STUDENT_LEAVES,
   terms: [{ id: '2026-T1', name: 'الترم الأول ٢٠٢٦', startDate: '2026-07-01', endDate: '2026-12-31' }],
   books: [{ id: 'book-1', number: 1, title: 'الكتاب الأول' }],

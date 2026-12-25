@@ -142,6 +142,21 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // ---------------- امتحانات التخلفات ----------------
+    // لجنة منفصلة عن جدول الامتحانات، ودرجة التخلف مستند مستقل مربوط بالمحاولة.
+    // الدرجة الأصلية في examResults ما بتتغيرش من هنا.
+    match /makeupSittings/{id} {
+      allow read: if isServant();
+      allow create, update: if isRole('amin') || isRole('priest') || isRole('developer');
+      allow delete: if isRole('developer');
+    }
+
+    match /makeupResults/{id} {
+      allow read: if isServant();
+      allow create, update: if isRole('amin') || isRole('priest') || isRole('developer');
+      allow delete: if isRole('developer');
+    }
+
     // ---------------- مركز الطلبات (التصحيح والتظلمات) ----------------
     // صاحب الطلب بيكتب طلبه بنفسه وبحالة «جديد» بس، والمسؤولون بيراجعوا ويقرروا.
     // مفيش أي مسار هنا بيعدّل سجل رسمي: التعديل بيتم من شاشة السجل،

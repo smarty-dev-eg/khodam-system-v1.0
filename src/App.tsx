@@ -30,6 +30,7 @@ import Attempts from './pages/Attempts';
 import Applications from './pages/Applications';
 import ApplicationDetail from './pages/ApplicationDetail';
 import CorrectionCenter from './pages/CorrectionCenter';
+import MakeupExams from './pages/MakeupExams';
 import { configError } from './lib/firebase';
 import Icon from './components/Icon';
 
@@ -101,6 +102,7 @@ export default function App() {
         <Route path="applications" element={<Applications />} />
         <Route path="applications/:code" element={<ApplicationDetail />} />
         <Route path="corrections" element={<CorrectionCenter />} />
+        <Route path="makeup" element={<MakeupExams />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
