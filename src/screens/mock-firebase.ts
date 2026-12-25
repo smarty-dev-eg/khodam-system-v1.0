@@ -366,6 +366,9 @@ const POLICY_VERSIONS = [
   { id: 'pv2', key: 'attendanceWeights', label: 'أوزان الحضور والأسئلة', previousValue: 'حضور 60٪ + أسئلة 40٪', newValue: 'حضور 50٪ + أسئلة 50٪', effectiveFrom: '2026-11-15', reason: 'تسوية وزن الأسئلة مع الحضور', approvedByName: 'القمص يوحنا' },
 ];
 
+
+const GRADUATIONS: any[] = [];
+
 const COLLECTIONS: Record<string, any[]> = {
   users: ACCOUNTS,
   roles: ROLES,
@@ -390,6 +393,7 @@ const COLLECTIONS: Record<string, any[]> = {
   makeupSittings: MAKEUP_SITTINGS,
   makeupResults: MAKEUP_RESULTS,
   policyVersions: POLICY_VERSIONS,
+  graduations: GRADUATIONS,
   studentLeaves: STUDENT_LEAVES,
   terms: [{ id: '2026-T1', name: 'الترم الأول ٢٠٢٦', startDate: '2026-07-01', endDate: '2026-12-31' }],
   books: [{ id: 'book-1', number: 1, title: 'الكتاب الأول' }],

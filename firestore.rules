@@ -142,6 +142,19 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // ---------------- التخرج ----------------
+    // قرار إتمام الدراسة بيتكتب مرة واحدة بيد الأب الكاهن أو مسؤول النظام،
+    // وملف الخريج بيفضل في الأرشيف (مفيش حذف).
+    match /graduations/{id} {
+      allow read: if isServant();
+      allow create: if (isRole('priest') || isRole('developer')) &&
+        request.resource.data.note is string &&
+        request.resource.data.note.size() >= 4 &&
+        request.resource.data.approvedBy == request.auth.uid;
+      allow update: if false;
+      allow delete: if isRole('developer');
+    }
+
     // ---------------- سريان السياسات ----------------
     // سجل غير قابل للتعديل: كل تغيير سياسة بيتكتب مرة واحدة بتاريخ سريانه
     // وصاحب قراره وسببه. مفيش تحديث، والحذف لمسؤول النظام بس.
