@@ -1,6 +1,7 @@
 import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { notifyRole, notifyUser } from './notifications';
+import { completeAttemptsForTerm } from './attempts';
 import type { StudentTermState, TermResult } from './eligibility';
 
 /**
@@ -192,6 +193,12 @@ export async function approveResults(
     },
     { merge: true },
   );
+
+  // المحاولة بتخلص بس لما النتائج تتعمد — مش أول ما الدرجات تتكتب.
+  await completeAttemptsForTerm(
+    row.termId,
+    row.rows.map((r) => r.studentId),
+  ).catch(() => undefined);
 
   await notifyUser(
     {

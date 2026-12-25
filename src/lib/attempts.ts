@@ -175,3 +175,39 @@ export async function migrateStudentsToFirstAttempts(
   }
   return result;
 }
+
+/**
+ * تقدّم حالة المحاولة من غير ما حد يكتبها بإيده.
+ *
+ * - المحاولة بتخلص لما نتائج ترمها تتعمد (مش أول ما الدرجات تتكتب).
+ * - المحاولة بتنسحب مع الدارس لو حالته بقت «منسحب».
+ * الحالتين دول بس هما اللي بيتحسبوا آليًا؛ «إعادة» بتتفتح بمحاولة جديدة،
+ * ومفيش حالة تترجع لورا لوحدها.
+ */
+export async function completeAttemptsForTerm(
+  termId: string,
+  studentIds: string[],
+): Promise<number> {
+  if (!studentIds.length) return 0;
+  const wanted = new Set(studentIds);
+  const rows = await listAttemptsForTerm(termId);
+  const open = rows.filter((a) => wanted.has(a.studentId) && (a.status === 'active' || a.status === 'repeating'));
+  await Promise.all(
+    open.map((a) =>
+      setDoc(doc(db, 'attempts', a.id), { status: 'completed', updatedAt: serverTimestamp() }, { merge: true }),
+    ),
+  );
+  return open.length;
+}
+
+/** سحب الدارس بيسحب محاولاته المفتوحة (المتكررة كمان). */
+export async function withdrawAttemptsForStudent(studentId: string): Promise<number> {
+  const rows = await listAttemptsForStudent(studentId);
+  const open = rows.filter((a) => a.status === 'active' || a.status === 'repeating');
+  await Promise.all(
+    open.map((a) =>
+      setDoc(doc(db, 'attempts', a.id), { status: 'withdrawn', updatedAt: serverTimestamp() }, { merge: true }),
+    ),
+  );
+  return open.length;
+}

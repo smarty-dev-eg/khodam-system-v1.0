@@ -10,6 +10,7 @@ import {
   updateStudent,
 } from '../lib/data';
 import { previewStudentCode } from '../lib/codes';
+import { withdrawAttemptsForStudent } from '../lib/attempts';
 import { useSettings } from '../lib/settings';
 import { summarizeAttendance } from '../lib/attendance';
 import { standingFor, STANDING_CLASS, STANDING_LABEL } from '../lib/absence';
@@ -265,6 +266,10 @@ export default function StudentEditor() {
         navigate(`/app/students/${created.id}`, { replace: true });
       } else if (id) {
         await updateStudent(id, { ...extra, name: v('name').trim(), email: v('email').trim(), phone: v('phone').trim(), servantIds }, profile.uid);
+        // لو الدارس بقى «منسحب»، محاولاته المفتوحة بتنسحب معاه.
+        if (extra.status === 'withdrawn') {
+          await withdrawAttemptsForStudent(id).catch(() => undefined);
+        }
         toast.push('اتحفظت التعديلات.');
       }
     } catch (err) {
