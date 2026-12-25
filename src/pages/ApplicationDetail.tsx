@@ -274,10 +274,10 @@ export default function ApplicationDetail() {
           <div><div className="footnote">الاسم</div><div>{a.name}</div></div>
           <div><div className="footnote">النوع</div><div>{a.gender === 'female' ? 'أنثى' : a.gender === 'male' ? 'ذكر' : '—'}</div></div>
           <div><div className="footnote">تاريخ الميلاد</div><div>{a.birthDate || '—'}</div></div>
-          <div><div className="footnote">الرقم القومي</div><div dir="ltr">{a.nationalId || '—'}</div></div>
-          <div><div className="footnote">تليفون المتقدم</div><div dir="ltr">{a.phone}</div></div>
-          <div><div className="footnote">تليفون ولي الأمر</div><div dir="ltr">{a.guardianPhone || '—'}</div></div>
-          <div><div className="footnote">الإيميل</div><div dir="ltr">{a.email || '—'}</div></div>
+          <div><div className="footnote">الرقم القومي</div><div><span dir="ltr">{a.nationalId || '—'}</span></div></div>
+          <div><div className="footnote">تليفون المتقدم</div><div><span dir="ltr">{a.phone}</span></div></div>
+          <div><div className="footnote">تليفون ولي الأمر</div><div><span dir="ltr">{a.guardianPhone || '—'}</span></div></div>
+          <div><div className="footnote">الإيميل</div><div><span dir="ltr">{a.email || '—'}</span></div></div>
           <div><div className="footnote">العنوان</div><div>{a.address || '—'}</div></div>
           <div><div className="footnote">الدراسة أو العمل</div><div>{a.schoolOrJob || '—'}</div></div>
           <div><div className="footnote">السنة الدراسية</div><div>{a.schoolYear || '—'}</div></div>
@@ -388,6 +388,7 @@ export default function ApplicationDetail() {
                 <label htmlFor="interviewResult">النتيجة</label>
                 <select
                   id="interviewResult"
+                  style={{ width: '100%' }}
                   value={interviewResult}
                   onChange={(e) => setInterviewResult(e.target.value as 'pass' | 'fail')}
                 >
