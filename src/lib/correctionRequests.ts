@@ -146,6 +146,8 @@ export interface CorrectionRequest {
   reason: string;
   /** المرفقات أو الأدلة — نص، لأن رفع الملفات لسه مش مفعّل */
   evidence: string;
+  /** للتعديلات اللي بتتكتب في سجل (درجة امتحان): القيمة المنظمة */
+  payload?: { termId?: string; subjectKey?: string; subjectLabel?: string; newMark?: number };
   assigneeUid?: string;
   assigneeName?: string;
   state: CorrectionState;
@@ -196,6 +198,7 @@ export interface NewCorrectionInput {
   requestedValue: string;
   reason: string;
   evidence?: string;
+  payload?: { termId?: string; subjectKey?: string; subjectLabel?: string; newMark?: number };
 }
 
 /** تقديم طلب: بيتسجل بحالة «جديد» وبخطوة أولى في سجله. */
@@ -224,6 +227,7 @@ export async function createCorrection(
     requestedValue: input.requestedValue.trim(),
     reason: input.reason.trim(),
     evidence: (input.evidence ?? '').trim(),
+    payload: input.payload ?? {},
     state: 'new',
     history,
     createdAt: serverTimestamp(),

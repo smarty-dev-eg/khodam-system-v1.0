@@ -1,9 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Icon from '../components/Icon';
 import { useToast } from '../components/Toast';
 import { useAuth } from '../lib/auth';
-import { listServants, listStudents } from '../lib/data';
+import { listServants, listStudents, listTerms } from '../lib/data';
+import { resolveExamSettings } from '../lib/exams';
+import { writeExamMark } from '../lib/markRequests';
+import { useSettings } from '../lib/settings';
+import type { Term } from '../lib/types';
 import {
   CORRECTION_STATE_CLASS,
   CORRECTION_STATE_LABEL,
@@ -54,6 +58,9 @@ export default function CorrectionCenter() {
   const isStudent = profile?.role === 'student';
   const canReview = Boolean(profile && CAN_REVIEW.includes(profile.role));
 
+  const { settings } = useSettings();
+  const exam = useMemo(() => resolveExamSettings(settings), [settings]);
+  const [terms, setTerms] = useState<Term[]>([]);
   const [rows, setRows] = useState<CorrectionRequest[]>([]);
   const [students, setStudents] = useState<Student[]>([]);
   const [servants, setServants] = useState<{ uid: string; name: string; email: string }[]>([]);
@@ -62,7 +69,9 @@ export default function CorrectionCenter() {
   const [ok, setOk] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   const [filter, setFilter] = useState<CorrectionState | 'all'>('all');
-  const [selected, setSelected] = useState<string | null>(null);
+  // ?open=cr3 بيفتح طلب معيّن — مفيد للينك المباشر من التنبيهات
+  const [params] = useSearchParams();
+  const [selected, setSelected] = useState<string | null>(params.get('open'));
 
   const [type, setType] = useState<CorrectionType>('personalData');
   const [studentId, setStudentId] = useState('');
@@ -73,6 +82,10 @@ export default function CorrectionCenter() {
   const [evidence, setEvidence] = useState('');
 
   const [note, setNote] = useState('');
+  // حقول منظمة لطلب مراجعة درجة امتحان — عشان التنفيذ يكتب درجة مش نص
+  const [markTerm, setMarkTerm] = useState('');
+  const [markSubject, setMarkSubject] = useState('');
+  const [markValue, setMarkValue] = useState('');
 
   const load = () => {
     if (!profile) return Promise.resolve();
@@ -91,6 +104,12 @@ export default function CorrectionCenter() {
       listStudents().then(setStudents).catch(() => undefined);
       listServants().then(setServants).catch(() => undefined);
     }
+    listTerms()
+      .then((t) => {
+        setTerms(t);
+        if (t[0]) setMarkTerm(t[0].id);
+      })
+      .catch(() => undefined);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [profile?.uid]);
 
@@ -125,6 +144,26 @@ export default function CorrectionCenter() {
       setError('اكتب سبب الطلب — الطلب من غير سبب واضح بيرجع.');
       return;
     }
+    const subject = exam.subjects.find((x) => x.key === markSubject);
+    if (type === 'examMark') {
+      if (!markTerm) {
+        setError('اختار الترم اللي الدرجة فيه.');
+        return;
+      }
+      if (!subject) {
+        setError('اختار المادة من مواد الامتحانات.');
+        return;
+      }
+      const markNum = Number(markValue);
+      if (markValue === '' || Number.isNaN(markNum)) {
+        setError('اكتب الدرجة المطلوبة.');
+        return;
+      }
+      if (markNum < 0 || markNum > subject.maxScore) {
+        setError(`درجة ${subject.label} لازم تكون بين ٠ و${subject.maxScore}.`);
+        return;
+      }
+    }
     const student = students.find((s) => s.id === studentId);
     setBusy(true);
     try {
@@ -138,6 +177,15 @@ export default function CorrectionCenter() {
           requestedValue,
           reason,
           evidence,
+          payload:
+            type === 'examMark' && subject
+              ? {
+                  termId: markTerm,
+                  subjectKey: subject.key,
+                  subjectLabel: subject.label,
+                  newMark: Number(markValue),
+                }
+              : undefined,
         },
         { uid: profile.uid, name: profile.name || profile.email, role: profile.role },
       );
@@ -223,6 +271,37 @@ export default function CorrectionCenter() {
                 ))}
               </select>
             </div>
+          )}
+          {type === 'examMark' && (
+            <>
+              <div className="form-group">
+                <label htmlFor="mterm2">الترم</label>
+                <select id="mterm2" value={markTerm} onChange={(e) => setMarkTerm(e.target.value)}>
+                  {terms.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-group">
+                <label htmlFor="msubject">المادة</label>
+                <select id="msubject" value={markSubject} onChange={(e) => setMarkSubject(e.target.value)}>
+                  <option value="">اختار</option>
+                  {exam.subjects.map((x) => (
+                    <option key={x.key} value={x.key}>{x.label} (من {x.maxScore})</option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-group">
+                <label htmlFor="mmark">الدرجة المطلوبة</label>
+                <input
+                  id="mmark"
+                  type="number"
+                  inputMode="numeric"
+                  value={markValue}
+                  onChange={(e) => setMarkValue(e.target.value)}
+                />
+              </div>
+            </>
           )}
           <div className="form-group form-span">
             <label htmlFor="ctarget">السجل أو العنصر المطلوب مراجعته</label>
@@ -434,7 +513,46 @@ export default function CorrectionCenter() {
                     </button>
                   </>
                 )}
-                {current.state === 'accepted' && (
+                {current.state === 'accepted' && current.type === 'examMark' && (
+                  <button
+                    className="btn btn-primary btn-sm"
+                    disabled={busy || !(profile && ['priest', 'developer'].includes(profile.role))}
+                    onClick={() => {
+                      const subject = exam.subjects.find((x) => x.key === current.payload?.subjectKey);
+                      if (!current.payload?.termId || !subject || typeof current.payload.newMark !== 'number') {
+                        setError('الطلب مش فيه درجة منظمة — ارجع لصاحب الطلب يكتب الترم والمادة والدرجة.');
+                        return;
+                      }
+                      if (!actor) return;
+                      if (!(profile && ['priest', 'developer'].includes(profile.role))) {
+                        setError('كتابة درجة الامتحان من صلاحية الأب الكاهن بس.');
+                        return;
+                      }
+                      act('اتكتبت الدرجة واتسجل التنفيذ.', async () => {
+                        await writeExamMark(
+                          {
+                            studentId: current.studentId ?? '',
+                            termId: current.payload!.termId!,
+                            subjectKey: subject.key,
+                            mark: current.payload!.newMark!,
+                            maxScore: subject.maxScore,
+                            requestId: current.id,
+                            requestedByName: current.requesterName,
+                          },
+                          actor,
+                        );
+                        await executeCorrection(
+                          current,
+                          note || `درجة ${subject.label} بقت ${current.payload!.newMark}`,
+                          actor,
+                        );
+                      });
+                    }}
+                  >
+                    اكتب الدرجة ونفّذ
+                  </button>
+                )}
+                {current.state === 'accepted' && current.type !== 'examMark' && (
                   <button
                     className="btn btn-primary btn-sm"
                     disabled={busy}
@@ -460,8 +578,9 @@ export default function CorrectionCenter() {
                 </Link>
               </div>
               <p className="footnote" style={{ marginTop: 10 }}>
-                التعديل نفسه بيتم من شاشة السجل، والمركز بيسجل إنه اتنفذ بمين وامتى — عشان السجل
-                الأصلي يفضل محفوظ وما يتكتبش فوقه.
+                {current.type === 'examMark'
+                  ? 'درجة الامتحان بتتكتب من هنا بيد الأب الكاهن، والكتابة بتتسجل في سجل التعديلات بنفس اللحظة — مش محتاج تروح لشاشة تانية.'
+                  : 'التعديل نفسه بيتم من شاشة السجل، والمركز بيسجل إنه اتنفذ بمين وامتى — عشان السجل الأصلي يفضل محفوظ وما يتكتبش فوقه.'}
               </p>
             </>
           )}

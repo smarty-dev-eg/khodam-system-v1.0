@@ -107,6 +107,53 @@ export async function submitMarkRequest(
 }
 
 /**
+ * كتابة درجة الامتحان من مركز الطلبات لما الطلب يتقبل.
+ * نفس المسار اللي بيكتب بيه الأب الكاهن من شاشة الدرجات — نفس الشكل ونفس
+ * السجل — عشان ما يبقاش فيه مسارين كتابة مختلفين.
+ */
+export async function writeExamMark(
+  input: {
+    studentId: string;
+    termId: string;
+    subjectKey: string;
+    mark: number;
+    maxScore: number;
+    requestId?: string;
+    requestedByName?: string;
+  },
+  actor: { uid: string; name: string },
+): Promise<void> {
+  await setDoc(
+    doc(db, 'examResults', examResultId(input.studentId, input.termId, input.subjectKey)),
+    {
+      studentId: input.studentId,
+      termId: input.termId,
+      subjectKey: input.subjectKey,
+      mark: input.mark,
+      maxMark: input.maxScore,
+      recordedBy: actor.uid,
+      recordedByName: actor.name,
+      recordedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      ...(input.requestId ? { viaRequest: input.requestId } : {}),
+      ...(input.requestedByName ? { requestedByName: input.requestedByName } : {}),
+    },
+    { merge: true },
+  );
+  await addDoc(collection(db, 'auditLog'), {
+    action: 'examMark.write',
+    target: `examResults/${examResultId(input.studentId, input.termId, input.subjectKey)}`,
+    studentId: input.studentId,
+    subjectKey: input.subjectKey,
+    newMark: input.mark,
+    requestId: input.requestId,
+    decidedBy: actor.uid,
+    decidedByName: actor.name,
+    at: serverTimestamp(),
+  });
+}
+
+/**
  * قرار الأب الكاهن: الاعتماد بيكتب الدرجة الجديدة في examResults ويسجل
  * العملية في auditLog. الرفض بيسيب الدرجة زي ما هي وبيحفظ السبب.
  */
