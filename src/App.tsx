@@ -3,7 +3,7 @@ import type { ReactNode } from 'react';
 import { useAuth } from './lib/auth';
 import Landing from './pages/Landing';
 import Login from './pages/Login';
-import ApplyPlaceholder from './pages/ApplyPlaceholder';
+import Apply from './pages/Apply';
 import Layout from './components/Layout';
 import Home from './pages/Home';
 import Students from './pages/Students';
@@ -62,7 +62,7 @@ export default function App() {
     <Routes>
       <Route path="/" element={<Landing />} />
       <Route path="/login" element={<Login />} />
-      <Route path="/apply" element={<ApplyPlaceholder />} />
+      <Route path="/apply" element={<Apply />} />
       <Route
         path="/app"
         element={

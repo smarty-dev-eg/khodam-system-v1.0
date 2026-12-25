@@ -140,3 +140,19 @@ input[type='date'] { min-height: 44px; }
 .logo-acts .btn { align-self: flex-start; }
 .logo-pick { cursor: pointer; }
 .logo-pick input { display: none; }
+
+/* طلب الالتحاق: كارت واسع، رمز المتابعة، وسطر المتابعة */
+.apply-card { max-width: 760px; margin: 26px auto; }
+.apply-code {
+  border: 1px solid var(--gold); background: #fffdf5; border-radius: 12px;
+  padding: 16px; text-align: center; margin: 12px 0 18px;
+}
+.apply-code-label { font-size: 12px; opacity: 0.75; }
+.apply-code-value { font-size: 26px; font-weight: 800; letter-spacing: 2px; color: var(--wine); margin: 6px 0; }
+.apply-track-row { display: flex; gap: 10px; align-items: center; margin: 10px 0; flex-wrap: wrap; }
+.apply-track-row input { flex: 1 1 220px; letter-spacing: 1px; text-transform: uppercase; }
+.apply-state { margin-top: 12px; }
+.apply-state-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+.apply-state-name { font-weight: 700; }
+.apply-steps { margin: 8px 0 0; padding-inline-start: 20px; font-size: 13px; }
+.apply-steps li { margin-bottom: 4px; }

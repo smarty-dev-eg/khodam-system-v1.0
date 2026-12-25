@@ -259,6 +259,24 @@ service cloud.firestore {
       allow delete: if isRole('developer');
     }
 
+    // طلب الالتحاق: المتقدم بيسجل من غير حساب، وبياخد رمز متابعة هو نفسه معرّف
+    // المستند. اللي معاه الرمز بيقرا طلبه بس، والخدام بيشوفوا الكل ويحركوا الحالة.
+    // المتقدم ما بيقدرش يغيّر حالته ولا سجل الطلب — الإنشاء بحالة «جديد» بس.
+    match /applications/{code} {
+      allow read: if true;
+      allow create: if request.resource.data.state == 'new' &&
+        request.resource.data.code == code &&
+        code.matches('^APL-[2-9A-HJKMNP-Z]{8}$') &&
+        request.resource.data.applicant.name is string &&
+        request.resource.data.applicant.name.size() >= 6 &&
+        request.resource.data.applicant.phone is string &&
+        request.resource.data.applicant.phone.size() >= 8 &&
+        request.resource.data.applicant.phone.size() <= 20 &&
+        request.resource.data.history.size() == 3;
+      allow update: if isStaff();
+      allow delete: if isRole('developer');
+    }
+
     // نتائج الترم بدورة اعتماد: الأمين بيبعت مسودة، والأب الكاهن بيعتمدها،
     // وبعد الاعتماد النسخة مقفولة — التعديل بيبقى نسخة جديدة برقم أكبر.
     // الأرقام جوه الصفوف صورة من الحساب وقت الإرسال، والقواعد بتمنع تغييرها
