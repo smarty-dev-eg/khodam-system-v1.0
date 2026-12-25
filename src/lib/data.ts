@@ -275,7 +275,7 @@ export async function getServantRecord(id: string): Promise<Servant | null> {
 }
 
 export async function saveServantRecord(
-  record: Omit<Servant, 'createdAt' | 'createdBy'> & { id?: string },
+  record: Omit<Servant, 'id' | 'createdAt' | 'createdBy'> & { id?: string },
   actorUid: string,
 ): Promise<string> {
   const ref = record.id ? doc(db, 'servants', record.id) : doc(collection(db, 'servants'));

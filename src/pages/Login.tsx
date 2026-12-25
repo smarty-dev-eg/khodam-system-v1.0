@@ -4,7 +4,7 @@ import { createUserWithEmailAndPassword, signOut } from 'firebase/auth';
 import { doc, getDoc, serverTimestamp, writeBatch } from 'firebase/firestore';
 import { auth, db } from '../lib/firebase';
 import { useAuth } from '../lib/auth';
-import { LOGIN_TABS, ROLE_LABELS, type LoginTab, type Role } from '../lib/types';
+import { LOGIN_TABS, type LoginTab, type Role } from '../lib/types';
 import { sendPasswordReset } from '../lib/accounts';
 import CopticCross from '../components/CopticCross';
 import PublicShell from '../components/PublicShell';

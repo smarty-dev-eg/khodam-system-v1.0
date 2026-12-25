@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useAuth, can } from '../lib/auth';
+import { useAuth } from '../lib/auth';
 import { listRoles, saveRole, seedRoles, setRoleActive, type RoleRecord } from '../lib/roles';
 import { DEFAULT_ROLES } from '../lib/roles';
 import {

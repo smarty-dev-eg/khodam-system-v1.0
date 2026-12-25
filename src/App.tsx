@@ -27,6 +27,8 @@ import Backup from './pages/Backup';
 import ApprovalCenter from './pages/ApprovalCenter';
 import Reports from './pages/Reports';
 import Attempts from './pages/Attempts';
+import Applications from './pages/Applications';
+import ApplicationDetail from './pages/ApplicationDetail';
 import { configError } from './lib/firebase';
 import Icon from './components/Icon';
 
@@ -95,6 +97,8 @@ export default function App() {
         <Route path="approvals" element={<ApprovalCenter />} />
         <Route path="reports" element={<Reports />} />
         <Route path="attempts" element={<Attempts />} />
+        <Route path="applications" element={<Applications />} />
+        <Route path="applications/:code" element={<ApplicationDetail />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

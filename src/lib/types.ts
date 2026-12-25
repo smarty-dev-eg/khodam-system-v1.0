@@ -31,7 +31,13 @@ export interface AppUser {
   batchId?: string;
 }
 
-export type StudentStatus = 'active' | 'listener' | 'withdrawn' | 'graduated';
+export type StudentStatus =
+  | 'active'
+  | 'listener'
+  | 'postponed'
+  | 'interrupted'
+  | 'withdrawn'
+  | 'graduated';
 
 export interface StudentDoc {
   /** اسم الملف والمقاس والنوع — الملف نفسه مش بيتخزن في Firestore */
@@ -52,6 +58,8 @@ export interface Student {
   /** الدياكونية (اختياري) */
   deaconry?: string;
   batchId: string;
+  /** المجموعة جوه الدفعة (§4.3) — نص حر بيقترحه النظام من المجموعات المستخدمة */
+  group?: string;
   status: StudentStatus;
   joinedTermId?: string;
   /** الخدام المسؤولين عن الدارس ده (uid) — القواعد بتعتمد عليهم في القراءة */
@@ -81,6 +89,8 @@ export interface Student {
   sistersCount?: string;
   studentOrder?: string;
   church?: string;
+  /** أب الاعتراف (§4.3) */
+  confessionFather?: string;
   priestName?: string;
   churchArea?: string;
   documents?: Record<string, StudentDoc>;
@@ -124,6 +134,10 @@ export function statusFromState(state?: string): StudentStatus {
   switch (state) {
     case 'مستمع':
       return 'listener';
+    case 'مؤجل':
+      return 'postponed';
+    case 'منقطع':
+      return 'interrupted';
     case 'منسحب':
     case 'غير نشط':
       return 'withdrawn';

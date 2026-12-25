@@ -11,6 +11,8 @@ import Icon from '../components/Icon';
 const STATUS_LABEL: Record<Student['status'], string> = {
   active: 'منتظم',
   listener: 'مستمع',
+  postponed: 'مؤجل',
+  interrupted: 'منقطع',
   withdrawn: 'منسحب',
   graduated: 'خريج',
 };
@@ -18,6 +20,8 @@ const STATUS_LABEL: Record<Student['status'], string> = {
 const STATUS_CHIP: Record<Student['status'], string> = {
   active: 'chip ok',
   listener: 'chip warn',
+  postponed: 'chip warn',
+  interrupted: 'chip bad',
   withdrawn: 'chip bad',
   graduated: 'chip navy',
 };

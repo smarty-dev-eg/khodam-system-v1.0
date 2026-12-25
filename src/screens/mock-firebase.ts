@@ -4,7 +4,7 @@
  * بيُستعمل عبر vite.screens.config.ts عن طريق alias، وعمره ما بيدخل بناء التطبيق.
  */
 import { BASE_SETTINGS } from '../lib/setupData';
-import { PERMISSION_ACTIONS, PERMISSION_RESOURCES, emptyMatrix } from '../lib/types';
+import { PERMISSION_RESOURCES, emptyMatrix } from '../lib/types';
 import { DEFAULT_ROLES } from '../lib/defaultRoles';
 
 function matrix(rows: readonly string[], actions: readonly string[]) {
@@ -13,7 +13,6 @@ function matrix(rows: readonly string[], actions: readonly string[]) {
   return m;
 }
 const ALL = PERMISSION_RESOURCES;
-const ALL_A = PERMISSION_ACTIONS;
 const ROLES = DEFAULT_ROLES.map((r, i) => ({ ...r, id: `role-${i + 1}` }));
 
 const params = new URLSearchParams(window.location.search);
@@ -37,14 +36,13 @@ const USERS: Record<string, any> = {
 };
 
 const STUDENTS = [
-  { id: 's1', code: 'KH-27-0001-AB12', name: 'مارك رامي', email: 'mark@example.com', phone: '0100 123 4567', batchId: 'batch-current', status: 'active', serialNumber: '441', deaconry: 'إبصالتوس', servantIds: ['u-servant'] },
-  { id: 's2', code: 'KH-27-0002-CD34', name: 'أندرو ميلاد', email: 'andrew@example.com', phone: '0111 222 3333', batchId: 'batch-current', status: 'active', serialNumber: '442', deaconry: 'أغنسطس', servantIds: ['u-servant'] },
-  { id: 's3', code: 'KH-27-0003-EF56', name: 'كيرلس عماد', email: 'kirollos@example.com', phone: '0122 333 4444', batchId: 'batch-current', status: 'listener', serialNumber: '443', servantIds: [] },
-  { id: 's4', code: 'KH-27-0004-GH78', name: 'يوسف نبيل', email: 'youssef@example.com', phone: '0128 555 6666', batchId: 'batch-current', status: 'active', serialNumber: '444', deaconry: 'أناغنوستس', servantIds: ['u-servant'] },
+  { id: 's1', code: 'KH-27-0001-AB12', name: 'مارك رامي', email: 'mark@example.com', phone: '0100 123 4567', batchId: 'batch-current', status: 'active', serialNumber: '441', deaconry: 'إبصالتوس', group: 'مجموعة ١', servantIds: ['u-servant'] },
+  { id: 's2', code: 'KH-27-0002-CD34', name: 'أندرو ميلاد', email: 'andrew@example.com', phone: '0111 222 3333', batchId: 'batch-current', status: 'active', serialNumber: '442', deaconry: 'أغنسطس', group: 'مجموعة ١', servantIds: ['u-servant'] },
+  { id: 's3', code: 'KH-27-0003-EF56', name: 'كيرلس عماد', email: 'kirollos@example.com', phone: '0122 333 4444', batchId: 'batch-current', status: 'listener', serialNumber: '443', group: 'مجموعة ٢', servantIds: [] },
+  { id: 's4', code: 'KH-27-0004-GH78', name: 'يوسف نبيل', email: 'youssef@example.com', phone: '0128 555 6666', batchId: 'batch-current', status: 'active', serialNumber: '444', deaconry: 'أناغنوستس', group: 'مجموعة ٢', servantIds: ['u-servant'] },
 ];
 
 const BATCHES = [{ id: 'batch-current', name: 'الدفعة الحالية', intakeTermId: '2027-T2', startBookId: 'book-1', servantIds: [] }];
-const SERVANTS = [{ id: 'u-servant', name: 'بيشوي سمير', email: 'servant@khodam.local', role: 'servant' }];
 
 const SESSIONS = [
   { id: 'sess-today', offeringId: 'batch-current', date: '2026-12-25', status: 'scheduled', lectures: [{ no: 1 }, { no: 2 }] },
@@ -215,6 +213,78 @@ const TERM_RESULTS: any[] = [
   },
 ];
 
+
+const APPLICATIONS = [
+  {
+    id: 'APL-K7M2PQ9R', code: 'APL-K7M2PQ9R', state: 'new',
+    applicant: { name: 'بيتر مجدي حنا', gender: 'male', birthDate: '2007-03-14', phone: '0100 555 1122', guardianPhone: '0111 555 3344', email: 'peter@example.com', address: 'فيصل — شارع الملك', schoolOrJob: 'طالب', schoolYear: 'الصف الثاني الثانوي', confessionFather: 'القمص يوحنا', notes: 'بيحب التسبيح' },
+    history: [
+      { step: 1, action: 'إنشاء طلب التحاق جديد', state: 'new', at: '2026-12-24T17:20:00Z' },
+      { step: 2, action: 'تسجيل بيانات المتقدم', state: 'new', at: '2026-12-24T17:20:00Z' },
+      { step: 3, action: 'إصدار رمز متابعة للطلب', state: 'new', at: '2026-12-24T17:20:00Z' },
+    ],
+    createdAt: '2026-12-24T17:20:00Z',
+  },
+  {
+    id: 'APL-T4XN83VC', code: 'APL-T4XN83VC', state: 'reviewing',
+    applicant: { name: 'مارينا عاطف سمير', gender: 'female', birthDate: '2006-08-02', phone: '0122 444 8899', guardianPhone: '0128 444 7766', email: 'marina@example.com', address: 'العمرانية', schoolOrJob: 'طالبة', schoolYear: 'الصف الثالث الثانوي', confessionFather: 'القمص يوحنا' },
+    history: [
+      { step: 1, action: 'إنشاء طلب التحاق جديد', state: 'new', at: '2026-12-23T18:05:00Z' },
+      { step: 2, action: 'تسجيل بيانات المتقدم', state: 'new', at: '2026-12-23T18:05:00Z' },
+      { step: 3, action: 'إصدار رمز متابعة للطلب', state: 'new', at: '2026-12-23T18:05:00Z' },
+      { step: 4, action: 'بدء مراجعة الطلب', state: 'reviewing', at: '2026-12-24T09:30:00Z', byName: 'مينا فايز' },
+    ],
+    createdAt: '2026-12-23T18:05:00Z',
+  },
+  {
+    id: 'APL-B9WQ26HJ', code: 'APL-B9WQ26HJ', state: 'needsInfo',
+    applicant: { name: 'أنطوني رافت فؤاد', gender: 'male', birthDate: '2005-11-21', phone: '0111 222 9080', email: 'antony@example.com', address: 'الهرم', schoolOrJob: 'موظف', schoolYear: 'خريجين', confessionFather: 'القمص يوحنا' },
+    needsInfoNote: 'صورة شهادة الميلاد ورقم تليفون ولي الأمر',
+    history: [
+      { step: 1, action: 'إنشاء طلب التحاق جديد', state: 'new', at: '2026-12-22T16:40:00Z' },
+      { step: 2, action: 'تسجيل بيانات المتقدم', state: 'new', at: '2026-12-22T16:40:00Z' },
+      { step: 3, action: 'إصدار رمز متابعة للطلب', state: 'new', at: '2026-12-22T16:40:00Z' },
+      { step: 4, action: 'بدء مراجعة الطلب', state: 'reviewing', at: '2026-12-23T10:10:00Z', byName: 'مينا فايز' },
+      { step: 5, action: 'طلب استكمال بيانات', state: 'needsInfo', at: '2026-12-23T10:25:00Z', byName: 'مينا فايز', note: 'صورة شهادة الميلاد ورقم تليفون ولي الأمر' },
+    ],
+    createdAt: '2026-12-22T16:40:00Z',
+  },
+  {
+    id: 'APL-Y3ZD74LM', code: 'APL-Y3ZD74LM', state: 'interview',
+    applicant: { name: 'كيرلس شريف عبدالله', gender: 'male', birthDate: '2006-01-09', phone: '0128 777 4411', guardianPhone: '0100 777 6622', email: 'kirollos.sh@example.com', address: 'فيصل — الترعة', schoolOrJob: 'طالب', schoolYear: 'الصف الثالث الثانوي', confessionFather: 'القمص يوحنا' },
+    interview: { when: 'السبت ٢٧ ديسمبر ٦ مساءً' },
+    history: [
+      { step: 1, action: 'إنشاء طلب التحاق جديد', state: 'new', at: '2026-12-21T19:15:00Z' },
+      { step: 2, action: 'تسجيل بيانات المتقدم', state: 'new', at: '2026-12-21T19:15:00Z' },
+      { step: 3, action: 'إصدار رمز متابعة للطلب', state: 'new', at: '2026-12-21T19:15:00Z' },
+      { step: 4, action: 'بدء مراجعة الطلب', state: 'reviewing', at: '2026-12-22T09:00:00Z', byName: 'مينا فايز' },
+      { step: 5, action: 'تحديد موعد مقابلة', state: 'interview', at: '2026-12-22T09:20:00Z', byName: 'مينا فايز', note: 'السبت ٢٧ ديسمبر ٦ مساءً' },
+    ],
+    createdAt: '2026-12-21T19:15:00Z',
+  },
+  {
+    id: 'APL-H6RF51KD', code: 'APL-H6RF51KD', state: 'accepted',
+    applicant: { name: 'مريم هاني زكي', gender: 'female', birthDate: '2007-05-30', phone: '0100 333 2277', email: 'mariam.h@example.com', address: 'فيصل', schoolOrJob: 'طالبة', schoolYear: 'الصف الثاني الثانوي', confessionFather: 'القمص يوحنا' },
+    interview: { when: 'السبت ٢٠ ديسمبر ٦ مساءً', doneAt: '2026-12-20T18:40:00Z', result: 'pass', note: 'متجاوبة' },
+    decision: { at: '2026-12-20T19:00:00Z', byName: 'مينا فايز', reason: '' },
+    history: [
+      { step: 1, action: 'إنشاء طلب التحاق جديد', state: 'new', at: '2026-12-18T15:00:00Z' },
+      { step: 2, action: 'تسجيل بيانات المتقدم', state: 'new', at: '2026-12-18T15:00:00Z' },
+      { step: 3, action: 'إصدار رمز متابعة للطلب', state: 'new', at: '2026-12-18T15:00:00Z' },
+      { step: 4, action: 'بدء مراجعة الطلب', state: 'reviewing', at: '2026-12-19T09:00:00Z', byName: 'مينا فايز' },
+      { step: 5, action: 'تحديد موعد مقابلة', state: 'interview', at: '2026-12-19T09:15:00Z', byName: 'مينا فايز', note: 'السبت ٢٠ ديسمبر ٦ مساءً' },
+      { step: 6, action: 'تسجيل نتيجة المقابلة', state: 'interview', at: '2026-12-20T18:40:00Z', byName: 'القمص يوحنا', note: 'متجاوبة' },
+      { step: 7, action: 'قرار القبول', state: 'accepted', at: '2026-12-20T19:00:00Z', byName: 'مينا فايز' },
+    ],
+    createdAt: '2026-12-18T15:00:00Z',
+  },
+];
+
+const STUDENT_LEAVES = [
+  { id: 'lv1', studentId: 's2', studentName: 'أندرو ميلاد', kind: 'postpone', reason: 'ظروف الدراسة في الثانوية العامة', startDate: '2026-12-01', endDate: '2027-02-01', decision: 'pending', createdByName: 'بيشوي سمير' },
+  { id: 'lv2', studentId: 's3', studentName: 'كيرلس عماد', kind: 'interrupt', reason: 'انتقال الأسرة خارج المنطقة', startDate: '2026-11-15', decision: 'approved', decidedByName: 'مينا فايز', decisionNote: 'اتكلمت معاه وأكد الظرف' },
+];
+
 const COLLECTIONS: Record<string, any[]> = {
   users: ACCOUNTS,
   roles: ROLES,
@@ -234,6 +304,8 @@ const COLLECTIONS: Record<string, any[]> = {
   examMarkRequests: MARK_REQUESTS,
   notifications: NOTIFICATIONS,
   attempts: ATTEMPTS,
+  applications: APPLICATIONS,
+  studentLeaves: STUDENT_LEAVES,
   terms: [{ id: '2026-T1', name: 'الترم الأول ٢٠٢٦', startDate: '2026-07-01', endDate: '2026-12-31' }],
   books: [{ id: 'book-1', number: 1, title: 'الكتاب الأول' }],
 };
@@ -244,13 +316,14 @@ const DOCS: Record<string, any> = {
     ...BASE_SETTINGS,
     service: {
       ...(BASE_SETTINGS.service ?? { name: '', systemName: 'نظام إعداد خدام', news: '', logo: '' }),
-      news: 'التقديم للدفعة الجديدة فتح — آخر ميعاد ١٥ يناير.',
+      news: '',
     },
   },
   'meta/bootstrap': { uid: 'u-developer' },
   ...Object.fromEntries(STUDENTS.map((s) => [`students/${s.id}`, s])),
   ...Object.fromEntries(BATCHES.map((b) => [`batches/${b.id}`, b])),
   ...Object.fromEntries(SESSIONS.map((s) => [`sessions/${s.id}`, s])),
+  ...Object.fromEntries(APPLICATIONS.map((a) => [`applications/${a.id}`, a])),
 };
 
 function docPath(segments: string[]) {

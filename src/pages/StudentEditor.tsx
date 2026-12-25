@@ -7,6 +7,7 @@ import {
   listAllAttendance,
   listBatches,
   listServants,
+  listStudents,
   updateStudent,
 } from '../lib/data';
 import { previewStudentCode } from '../lib/codes';
@@ -16,6 +17,8 @@ import { summarizeAttendance } from '../lib/attendance';
 import { standingFor, STANDING_CLASS, STANDING_LABEL } from '../lib/absence';
 import { useToast } from '../components/Toast';
 import Icon from '../components/Icon';
+import StudentStatusCard from '../components/StudentStatusCard';
+import StudentLeavesCard from '../components/StudentLeavesCard';
 import {
   STUDENT_STATES,
   statusFromState,
@@ -54,8 +57,6 @@ const DOCUMENTS: { key: string; label: string; pdf?: boolean }[] = [
   { key: 'idBack', label: 'البطاقة (ظهر)' },
 ];
 
-const MAX_BYTES = 5 * 1024 * 1024;
-const OK_TYPES = ['image/jpeg', 'image/png', 'image/webp'];
 
 type FormState = Record<string, string | boolean | undefined>;
 
@@ -72,6 +73,8 @@ export default function StudentEditor() {
   const [servantIds, setServantIds] = useState<string[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
   const [docs, setDocs] = useState<Record<string, StudentDoc>>({});
+  const [student, setStudent] = useState<Student | null>(null);
+  const [groupOptions, setGroupOptions] = useState<string[]>([]);
   const [code, setCode] = useState('');
   const [savedCode, setSavedCode] = useState('');
   const [form, setForm] = useState<FormState>({ studentState: 'متقدم' });
@@ -95,6 +98,14 @@ export default function StudentEditor() {
   useEffect(() => {
     listServants().then(setServants).catch(() => undefined);
     listBatches().then(setBatches).catch(() => undefined);
+    // المجموعات مش معرّفة في الإعدادات لسه، فالاقتراحات بتيجي من المجموعات المستخدمة فعلًا
+    listStudents()
+      .then((rows) =>
+        setGroupOptions(
+          Array.from(new Set(rows.map((r) => (r.group ?? '').trim()).filter(Boolean))).sort(),
+        ),
+      )
+      .catch(() => undefined);
     if (id) {
       listAllAttendance()
         .then((rows) => setAttendance(rows.filter((r) => r.studentId === id) as unknown as AttendanceRecord[]))
@@ -112,6 +123,7 @@ export default function StudentEditor() {
     getStudent(id)
       .then((s) => {
         if (!s) return setError('الدارس مش موجود.');
+        setStudent(s);
         setCode(s.code);
         setSavedCode(s.code);
         setServantIds(s.servantIds ?? []);
@@ -128,6 +140,8 @@ export default function StudentEditor() {
           enrollmentYear: s.enrollmentYear ?? '',
           khodamYear: s.khodamYear ?? '',
           khodamBook: s.khodamBook ?? '',
+          group: s.group ?? '',
+          confessionFather: s.confessionFather ?? '',
           deaconRank: s.deaconRank ?? s.deaconry ?? '',
           studentState: s.studentState ?? 'دارس حالي',
           registrationSystem: s.registrationSystem ?? 'نظام جديد',
@@ -217,6 +231,8 @@ export default function StudentEditor() {
         enrollmentYear: v('enrollmentYear'),
         khodamYear: v('khodamYear'),
         khodamBook: v('khodamBook'),
+        group: v('group').trim(),
+        confessionFather: v('confessionFather'),
         deaconRank: v('deaconRank'),
         deaconry: v('deaconRank'),
         studentState: v('studentState'),
@@ -374,6 +390,8 @@ export default function StudentEditor() {
         </p>
       </div>
 
+      {!isNew && student && <StudentStatusCard student={student} />}
+
       {summary && (
         <div className="stats">
           <div className="stat">
@@ -438,6 +456,24 @@ export default function StudentEditor() {
             <Field k="enrollmentYear" label="دفعة التسجيل" required options={ENROLLMENT_YEARS} />
             <Field k="khodamYear" label="السنة الدراسية في إعداد الخدام" required options={KHODAM_YEARS} />
             <Field k="khodamBook" label="الكتاب الدراسي في إعداد الخدام" required options={KHODAM_BOOKS} />
+            <div className="form-group">
+              <label htmlFor="group">المجموعة</label>
+              <input
+                id="group"
+                list="student-group-options"
+                value={v('group')}
+                onChange={(e) => set('group', e.target.value)}
+                placeholder="اسم المجموعة"
+              />
+              <datalist id="student-group-options">
+                {groupOptions.map((g) => (
+                  <option key={g} value={g} />
+                ))}
+              </datalist>
+              {groupOptions.length === 0 && (
+                <div className="footnote">مفيش مجموعات مستخدمة قبل كده — اكتب اسم المجموعة.</div>
+              )}
+            </div>
             <Field k="deaconRank" label="رتبة الشماسية" options={DEACON_RANKS} />
             <Field k="studentState" label="حالة الدارس" options={STUDENT_STATES} />
             <Field k="registrationSystem" label="نظام التسجيل" options={REGISTRATION_SYSTEMS} />
@@ -475,6 +511,7 @@ export default function StudentEditor() {
           </div>
           <div className="form-grid">
             <Field k="church" label="الكنيسة التابع لها" />
+            <Field k="confessionFather" label="أب الاعتراف" />
             <Field k="priestName" label="الأب الكاهن المسؤول" />
             <Field k="churchArea" label="المنطقة الكنسية" />
           </div>
@@ -581,6 +618,8 @@ export default function StudentEditor() {
           </Link>
         </div>
       </form>
+
+      {!isNew && student && <StudentLeavesCard student={student} />}
     </>
   );
 }

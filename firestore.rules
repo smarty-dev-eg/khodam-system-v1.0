@@ -142,6 +142,20 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // ---------------- سجل التأجيل والانقطاع والعودة ----------------
+    // كل طلب بيتسجل بسببه وقراره، ومفيش حذف: التاريخ القديم بيفضل زي ما هو.
+    // الموافقة هي اللي بتغيّر حالة الدارس، والقرار بيتكتب باسم صاحبه.
+    match /studentLeaves/{leaveId} {
+      allow read: if isServant() ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create: if isStaff() &&
+        request.resource.data.decision == 'pending' &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() >= 4;
+      allow update: if isStaff();
+      allow delete: if isRole('developer');
+    }
+
     // ---------------- المحاولات ----------------
     // محاولة = دارس + كتاب + ترم. أعمال السنة والامتحانات بتتعلق بالمحاولة،
     // فإعادة الدارس بتبقى محاولة جديدة بدل ما تكتب فوق القديمة.

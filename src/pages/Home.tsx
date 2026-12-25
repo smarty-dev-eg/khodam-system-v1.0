@@ -15,6 +15,8 @@ import Icon from '../components/Icon';
 const STATUS_LABEL: Record<Student['status'], string> = {
   active: 'منتظم',
   listener: 'مستمع',
+  postponed: 'مؤجل',
+  interrupted: 'منقطع',
   withdrawn: 'منسحب',
   graduated: 'خريج',
 };

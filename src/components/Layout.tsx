@@ -70,6 +70,9 @@ export default function Layout() {
     ...(can.manageStudents(profile.role)
       ? [{ to: '/app/students', label: 'الدارسين', icon: 'users' as const }]
       : []),
+    ...(can.reviewApplications(profile.role)
+      ? [{ to: '/app/applications', label: 'طلبات الالتحاق', icon: 'inbox' as const }]
+      : []),
     ...(can.recordAttendance(profile.role)
       ? [{ to: '/app/attendance', label: 'حضور السبت', icon: 'check' as const }]
       : []),

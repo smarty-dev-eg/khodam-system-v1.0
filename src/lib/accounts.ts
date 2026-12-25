@@ -11,7 +11,7 @@ import {
   updateDoc,
 } from 'firebase/firestore';
 import { auth, db, firebaseConfig } from './firebase';
-import type { AppUser, Role } from './types';
+import type { Role } from './types';
 
 /**
  * إدارة الحسابات: قراءة مستندات users، إنشاء حساب دخول، تغيير دور،

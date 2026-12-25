@@ -221,6 +221,21 @@ export default function Apply() {
             {tracking.state === 'interview' && tracking.interview?.when && (
               <p className="footnote">ميعاد المقابلة: {tracking.interview.when}</p>
             )}
+            {tracking.notice?.text && (
+              <p className="footnote">
+                <b>رسالة من خدمة إعداد الخدام:</b> {tracking.notice.text}
+              </p>
+            )}
+            {tracking.studentCode && (
+              <div className="apply-code">
+                <div className="apply-code-label">كودك الشخصي بعد القبول</div>
+                <div className="apply-code-value" dir="ltr">{tracking.studentCode}</div>
+                <p className="footnote">
+                  ده كودك في النظام، وهو نفسه كلمة السر الأولى لحسابك لو عندك إيميل مسجل. غيّرها بعد
+                  أول دخول.
+                </p>
+              </div>
+            )}
             <ol className="apply-steps">
               {(tracking.history ?? []).map((h, i) => (
                 <li key={i}>

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { useAuth, can } from '../lib/auth';
+import { useAuth } from '../lib/auth';
 import { useSettings } from '../lib/settings';
 import { listBatches, listStudents, listTerms } from '../lib/data';
 import {

@@ -86,7 +86,6 @@ export default function ExamSchedule() {
 
   const approved = useMemo(() => latestByStatus(rows, bookId, 'approved'), [rows, bookId]);
   const draft = useMemo(() => latestByStatus(rows, bookId, 'draft'), [rows, bookId]);
-  const locked = Boolean(approved) && !draft;
 
   const reload = async () => {
     const all = await listSchedulesForTerm(termId);

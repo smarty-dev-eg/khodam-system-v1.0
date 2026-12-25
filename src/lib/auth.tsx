@@ -126,4 +126,7 @@ export const can = {
   viewResults: (r?: Role) =>
     r === 'servant' || r === 'amin' || r === 'assistant' || r === 'priest' || r === 'developer' || r === 'student',
   editSettings: (r?: Role) => r === 'priest' || r === 'developer',
+  /** مراجعة طلبات الالتحاق: أمين الخدمة والمساعد والأب الكاهن ومسؤول النظام. */
+  reviewApplications: (r?: Role) =>
+    r === 'amin' || r === 'assistant' || r === 'priest' || r === 'developer',
 };
