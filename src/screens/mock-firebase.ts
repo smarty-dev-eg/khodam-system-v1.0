@@ -164,6 +164,7 @@ const ATTEMPTS = [
   { id: 's1_a1', studentId: 's1', studentName: 'مارك رامي', termId: '2026-T1', bookId: 'book-1', bookTitle: 'الكتاب الأول', batchId: 'batch-current', sequence: 1, status: 'active' },
   { id: 's2_a1', studentId: 's2', studentName: 'أندرو ميلاد', termId: '2026-T1', bookId: 'book-1', bookTitle: 'الكتاب الأول', batchId: 'batch-current', sequence: 1, status: 'active' },
   { id: 's4_a1', studentId: 's4', studentName: 'يوسف نبيل', termId: '2026-T1', bookId: 'book-1', bookTitle: 'الكتاب الأول', batchId: 'batch-current', sequence: 1, status: 'active' },
+  { id: 's2_a2', studentId: 's2', studentName: 'أندرو ميلاد', termId: '2027-T2', bookId: 'book-2', bookTitle: 'الكتاب الثاني', batchId: 'batch-current', sequence: 2, status: 'repeating' },
 ];
 
 const COLLECTIONS: Record<string, any[]> = {

@@ -89,6 +89,45 @@ export async function startAttempt(
   return { id, ...row };
 }
 
+export async function listAllAttempts(): Promise<Attempt[]> {
+  const snap = await getDocs(collection(db, 'attempts'));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Omit<Attempt, 'id'>) }))
+    .sort((a, b) => a.studentName.localeCompare(b.studentName, 'ar') || a.sequence - b.sequence);
+}
+
+/** خريطة studentId → معرّف المحاولة الحالية في الترم. */
+export async function loadAttemptIndex(termId: string): Promise<Map<string, string>> {
+  const rows = await listAttemptsForTerm(termId);
+  const index = new Map<string, string>();
+  for (const r of rows) {
+    const current = index.get(r.studentId);
+    if (!current) index.set(r.studentId, r.id);
+    else {
+      const prev = rows.find((x) => x.id === current);
+      if (!prev || r.sequence > prev.sequence) index.set(r.studentId, r.id);
+    }
+  }
+  return index;
+}
+
+/**
+ * القراءة بقت على المحاولة: بنسيب صفوف المحاولة الحالية بس،
+ * والصفوف القديمة اللي مالهاش attemptId بتفضل مقروءة زي ما هي.
+ */
+export function keepLatestAttemptRows<T extends { studentId: string; termId?: string; attemptId?: string }>(
+  rows: T[],
+  termId: string,
+  index: Map<string, string>,
+): T[] {
+  return rows.filter((r) => {
+    if (r.termId && r.termId !== termId) return true;
+    if (!r.attemptId) return true;
+    const current = index.get(r.studentId);
+    return !current || r.attemptId === current;
+  });
+}
+
 export interface MigrationResult {
   scanned: number;
   created: number;

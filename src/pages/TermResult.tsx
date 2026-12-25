@@ -6,6 +6,7 @@ import { listAllAttendance, listBatches, listSessions, listStudents, listTerms }
 import { listCourseworkForTerm } from '../lib/coursework';
 import { listExamResultsForTerm, resolveExamSettings, type ExamResult } from '../lib/exams';
 import { evaluateTerm, type StudentTermState } from '../lib/eligibility';
+import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
 import type { CourseworkScore } from '../lib/coursework';
 import Icon from '../components/Icon';
 import type { AttendanceRecord, Batch, Student, Term } from '../lib/types';
@@ -53,12 +54,13 @@ export default function TermResult() {
       listCourseworkForTerm(termId),
       listExamResultsForTerm(termId),
       listSessions(),
+      loadAttemptIndex(termId).catch(() => new Map<string, string>()),
     ])
-      .then(([all, att, work, exams, sessions]) => {
+      .then(([all, att, work, exams, sessions, index]) => {
         setStudents(all);
         setAttendance(att as unknown as AttendanceRecord[]);
-        setCoursework(work);
-        setExamResults(exams);
+        setCoursework(keepLatestAttemptRows(work, termId, index as Map<string, string>));
+        setExamResults(keepLatestAttemptRows(exams, termId, index as Map<string, string>));
         setSessionsPlanned(sessions.length);
       })
       .catch((e: Error) => setError(e.message))

@@ -12,6 +12,7 @@ import {
   type ExamResult,
 } from '../lib/exams';
 import { useToast } from '../components/Toast';
+import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
 import Icon from '../components/Icon';
 import type { Batch, Student, Term } from '../lib/types';
 
@@ -62,7 +63,11 @@ export default function Exams() {
         ? listExamResultsForTerm(termId)
         : Promise.resolve([]);
     load
-      .then((rows) => {
+      .then(async (rows) => {
+        if (!isStudent && termId) {
+          const index = await loadAttemptIndex(termId).catch(() => new Map<string, string>());
+          rows = keepLatestAttemptRows(rows, termId, index);
+        }
         setResults(rows);
         const d: Draft = {};
         for (const r of rows) d[`${r.studentId}_${r.subjectKey}`] = String(r.mark);

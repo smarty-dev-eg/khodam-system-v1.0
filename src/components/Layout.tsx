@@ -100,6 +100,9 @@ export default function Layout() {
     ...(profile.role !== 'student'
       ? [{ to: '/app/reports', label: 'التقارير', icon: 'chart' as const }]
       : []),
+    ...(['amin', 'priest', 'developer'].includes(profile.role)
+      ? [{ to: '/app/attempts', label: 'المحاولات', icon: 'layers' as const }]
+      : []),
     ...(can.reviewNotes(profile.role)
       ? [{ to: '/app/review', label: 'مراجعة النوتة', icon: 'search' }]
       : []),

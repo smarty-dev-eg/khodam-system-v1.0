@@ -3,6 +3,7 @@ import { useAuth } from '../lib/auth';
 import { useSettings } from '../lib/settings';
 import { listAllAttendance, listBatches, listSessions, listStudents, listTerms } from '../lib/data';
 import { listBooks, type BookOption } from '../lib/examSchedule';
+import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
 import { computeCoursework, listCourseworkForTerm, type CourseworkScore } from '../lib/coursework';
 import { computeExamSummary, listExamResultsForTerm, resolveExamSettings, type ExamResult } from '../lib/exams';
 import { evaluateTerm, type StudentTermState } from '../lib/eligibility';
@@ -60,12 +61,13 @@ export default function Reports() {
       listCourseworkForTerm(termId),
       listExamResultsForTerm(termId),
       listSessions(),
+      loadAttemptIndex(termId).catch(() => new Map<string, string>()),
     ])
-      .then(([all, att, work, marks, sessions]) => {
+      .then(([all, att, work, marks, sessions, index]) => {
         setStudents(all);
         setAttendance(att as unknown as AttendanceRecord[]);
-        setCoursework(work);
-        setExamResults(marks);
+        setCoursework(keepLatestAttemptRows(work, termId, index as Map<string, string>));
+        setExamResults(keepLatestAttemptRows(marks, termId, index as Map<string, string>));
         setSessionsPlanned(sessions.length);
         setStudentId((prev) => prev || (isStudent ? profile?.linkedId ?? '' : all[0]?.id ?? ''));
       })

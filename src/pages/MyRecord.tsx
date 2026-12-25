@@ -7,6 +7,7 @@ import { computeCoursework, listCourseworkForStudent, type CourseworkScore } fro
 import { computeExamSummary, listExamResultsForStudent, resolveExamSettings, type ExamResult } from '../lib/exams';
 import { evaluateTerm } from '../lib/eligibility';
 import { listBooks, listSchedulesForTerm, latestByStatus, sortDays, type ExamScheduleDoc } from '../lib/examSchedule';
+import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
 import Icon from '../components/Icon';
 import type { AttendanceRecord, Student, Term } from '../lib/types';
 
@@ -50,10 +51,11 @@ export default function MyRecord() {
     Promise.all([
       listCourseworkForStudent(profile.linkedId, termId),
       listExamResultsForStudent(profile.linkedId, termId),
+      loadAttemptIndex(termId).catch(() => new Map<string, string>()),
     ])
-      .then(([work, marks]) => {
-        setCoursework(work);
-        setExamResults(marks);
+      .then(([work, marks, index]) => {
+        setCoursework(keepLatestAttemptRows(work, termId, index as Map<string, string>));
+        setExamResults(keepLatestAttemptRows(marks, termId, index as Map<string, string>));
       })
       .catch(() => undefined)
       .finally(() => setLoading(false));

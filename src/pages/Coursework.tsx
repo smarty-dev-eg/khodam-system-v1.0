@@ -11,6 +11,7 @@ import {
   type CourseworkScore,
 } from '../lib/coursework';
 import { useToast } from '../components/Toast';
+import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
 import Icon from '../components/Icon';
 import type { Batch, Student, Term } from '../lib/types';
 
@@ -77,8 +78,9 @@ export default function Coursework() {
       setLoading(false);
       return;
     }
-    listCourseworkForTerm(termId)
-      .then((rows) => {
+    Promise.all([listCourseworkForTerm(termId), loadAttemptIndex(termId)])
+      .then(([raw, index]) => {
+        const rows = keepLatestAttemptRows(raw, termId, index);
         setScores(rows);
         const d: Draft = {};
         for (const r of rows) d[`${r.studentId}_${r.componentKey}`] = String(r.score);
