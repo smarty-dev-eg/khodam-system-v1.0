@@ -2,7 +2,11 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth, can } from '../lib/auth';
 import { ROLE_LABELS, type Student } from '../lib/types';
-import { getStudent, listNotesForStudent } from '../lib/data';
+import { getStudent, listAllAttendance, listNotesForStudent, listSessions, listStudents } from '../lib/data';
+import { standingsFor, STANDING_CLASS, STANDING_LABEL, type Standing } from '../lib/absence';
+import { listPendingDrafts } from '../lib/examSchedule';
+import { listPendingRequests } from '../lib/markRequests';
+import { listAllAttempts } from '../lib/attempts';
 import { useSettings } from '../lib/settings';
 import { arabicDate, isoDaysAgo, todayISO } from '../lib/dates';
 import Icon from '../components/Icon';
@@ -19,6 +23,14 @@ export default function Home() {
   const { settings } = useSettings();
   const [student, setStudent] = useState<Student | null>(null);
   const [noteDays, setNoteDays] = useState<number | null>(null);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [standings, setStandings] = useState<Standing[]>([]);
+  const [sessionsCount, setSessionsCount] = useState(0);
+  const [nextSession, setNextSession] = useState<string | null>(null);
+  const [pendingRequests, setPendingRequests] = useState(0);
+  const [pendingDrafts, setPendingDrafts] = useState(0);
+  const [studentsWithoutAttempt, setStudentsWithoutAttempt] = useState(0);
+  const [dashLoading, setDashLoading] = useState(true);
 
   useEffect(() => {
     if (profile?.role !== 'student' || !profile.linkedId) return;
@@ -30,6 +42,51 @@ export default function Home() {
       })
       .catch(() => undefined);
   }, [profile]);
+
+  // لوحة الخادم/الإدارة: أرقام حقيقية من نفس المحرّكات
+  useEffect(() => {
+    if (!profile || profile.role === 'student' || !settings) return;
+    let alive = true;
+    setDashLoading(true);
+    Promise.all([
+      listStudents(),
+      listAllAttendance(),
+      listSessions(),
+      listAllAttempts().catch(() => []),
+      listPendingRequests().catch(() => []),
+      profile.role === 'priest' || profile.role === 'developer' || profile.role === 'amin'
+        ? listPendingDrafts().catch(() => [])
+        : Promise.resolve([]),
+    ])
+      .then(([all, att, sessions, attempts, requests, drafts]) => {
+        if (!alive) return;
+        // الخادم بيشوف دارسيه بس
+        const mine =
+          profile.role === 'servant'
+            ? all.filter((s) => (s.servantIds ?? []).includes(profile.uid))
+            : all;
+        setStudents(mine);
+        setStandings(standingsFor(mine, att as never, settings, sessions.length));
+        setSessionsCount(sessions.length);
+        const today = todayISO();
+        const upcoming = sessions.map((x) => x.date).filter((d) => d >= today).sort()[0] ?? null;
+        setNextSession(upcoming);
+        // الخادم بيشوف طلباته هو، والقيادة بتشوف كل اللي مستني
+        setPendingRequests(
+          profile.role === 'servant'
+            ? requests.filter((r) => r.requestedBy === profile.uid).length
+            : requests.length,
+        );
+        setPendingDrafts(drafts.length);
+        const withAttempt = new Set(attempts.map((a) => a.studentId));
+        setStudentsWithoutAttempt(mine.filter((s) => !withAttempt.has(s.id)).length);
+      })
+      .catch(() => undefined)
+      .finally(() => alive && setDashLoading(false));
+    return () => {
+      alive = false;
+    };
+  }, [profile, settings]);
 
   if (!profile) return null;
 
@@ -142,6 +199,115 @@ export default function Home() {
                 </Link>
               </div>
             </div>
+          </div>
+        </>
+      )}
+
+      {!isStudent && (
+        <>
+          <div className="stats-grid">
+            <div className="stat-card">
+              <div className="num">{dashLoading ? '…' : students.length}</div>
+              <div className="lbl">{profile.role === 'servant' ? 'دارسي' : 'الدارسين'}</div>
+            </div>
+            <div className="stat-card">
+              <div className="num">{dashLoading ? '…' : standings.filter((s) => s.status !== 'ok').length}</div>
+              <div className="lbl">قربوا من حد الغياب أو عدّوه</div>
+            </div>
+            <div className="stat-card">
+              <div className="num">{dashLoading ? '…' : pendingRequests}</div>
+              <div className="lbl">
+                {profile.role === 'servant' ? 'طلباتي المستنية' : 'طلبات درجات مستنية'}
+              </div>
+            </div>
+            <div className="stat-card">
+              <div className="num phrase">
+                {nextSession ? <span dir="ltr">{nextSession}</span> : '—'}
+              </div>
+              <div className="lbl">أقرب سبت ({sessionsCount} سبت مسجل)</div>
+            </div>
+          </div>
+
+          <div className="card">
+            <div className="card-head">
+              <div>
+                <div className="card-title">
+                  <Icon name="alert" />
+                  محتاج انتباهك
+                </div>
+                <p className="card-note">
+                  كل رقم هنا محسوب من نفس البيانات اللي الشاشات بتقرا منها، ومحدش بيكتبه.
+                </p>
+              </div>
+            </div>
+            <div className="gold-line" />
+            {dashLoading ? (
+              <p className="card-note">جاري الحساب…</p>
+            ) : (
+              <div className="rows">
+                {standings
+                  .filter((s) => s.status !== 'ok')
+                  .map((st) => {
+                    const student = students.find((x) => x.id === st.studentId);
+                    return (
+                      <div className="row" key={st.studentId}>
+                        <div className="dot" aria-hidden="true">
+                          <Icon name="alert" size={18} />
+                        </div>
+                        <div>
+                          <div className="t">{student?.name ?? st.studentId}</div>
+                          <div className="d">
+                            غياب {st.absentUnits} وحدة (الحد {st.scatteredLimit}) · متواصل{' '}
+                            {st.consecutive} (الحد {st.consecutiveLimit}) · حضور {st.attendancePercent}٪
+                          </div>
+                        </div>
+                        <div className="a">
+                          <span className={`badge ${STANDING_CLASS[st.status]}`}>{STANDING_LABEL[st.status]}</span>
+                        </div>
+                      </div>
+                    );
+                  })}
+                {pendingRequests > 0 && (
+                  <div className="row">
+                    <div className="dot" aria-hidden="true"><Icon name="inbox" size={18} /></div>
+                    <div>
+                      <div className="t">{pendingRequests} طلب تعديل درجة مستني</div>
+                      <div className="d">الطلبات بتتعرض على الأب الكاهن، والقرار بيتسجل في سجل الأحداث.</div>
+                    </div>
+                    <div className="a">
+                      <Link className="btn btn-outline btn-sm" to="/app/requests">راجع الطلبات</Link>
+                    </div>
+                  </div>
+                )}
+                {pendingDrafts > 0 && (
+                  <div className="row">
+                    <div className="dot" aria-hidden="true"><Icon name="calendar" size={18} /></div>
+                    <div>
+                      <div className="t">{pendingDrafts} جدول امتحانات مستني اعتماد</div>
+                      <div className="d">النسخة بتتقفل بعد الاعتماد، وأي تعديل بعدها بيبقى نسخة جديدة.</div>
+                    </div>
+                    <div className="a">
+                      <Link className="btn btn-outline btn-sm" to="/app/approvals">افتح مركز الاعتماد</Link>
+                    </div>
+                  </div>
+                )}
+                {studentsWithoutAttempt > 0 && (
+                  <div className="row">
+                    <div className="dot" aria-hidden="true"><Icon name="layers" size={18} /></div>
+                    <div>
+                      <div className="t">{studentsWithoutAttempt} دارس من غير محاولة</div>
+                      <div className="d">المحاولة هي اللي بتربط الدارس بكتاب وترم. رحّلهم من تهيئة النظام.</div>
+                    </div>
+                    <div className="a">
+                      <Link className="btn btn-outline btn-sm" to="/app/attempts">المحاولات</Link>
+                    </div>
+                  </div>
+                )}
+                {standings.every((s) => s.status === 'ok') && pendingRequests === 0 && pendingDrafts === 0 && studentsWithoutAttempt === 0 && (
+                  <p className="card-note">مفيش حاجة محتاجة انتباهك دلوقتي.</p>
+                )}
+              </div>
+            )}
           </div>
         </>
       )}
