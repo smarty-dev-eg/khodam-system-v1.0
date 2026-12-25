@@ -11,7 +11,6 @@ import type { CourseworkScore } from '../lib/coursework';
 import {
   approveResults,
   changedRows,
-  countRows,
   latestCycle,
   listResultCyclesForTerm,
   nextVersion,
@@ -120,7 +119,6 @@ export default function TermResult() {
   const draft = batchId ? latestCycle(cycles, batchId, 'draft') : null;
   const approved = batchId ? latestCycle(cycles, batchId, 'approved') : null;
   const currentRows = snapshotRows(states);
-  const currentCounts = countRows(currentRows);
   const changedSinceApproved = approved ? changedRows(approved.rows, currentRows) : 0;
   const draftDiff = draft ? changedRows(draft.rows, currentRows) : 0;
 

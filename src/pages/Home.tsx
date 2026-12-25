@@ -8,6 +8,7 @@ import { listPendingDrafts } from '../lib/examSchedule';
 import { listPendingRequests } from '../lib/markRequests';
 import { listAllAttempts } from '../lib/attempts';
 import { useSettings } from '../lib/settings';
+import { useServiceInfo } from '../lib/service';
 import { arabicDate, isoDaysAgo, todayISO } from '../lib/dates';
 import Icon from '../components/Icon';
 
@@ -21,6 +22,7 @@ const STATUS_LABEL: Record<Student['status'], string> = {
 export default function Home() {
   const { profile } = useAuth();
   const { settings } = useSettings();
+  const service = useServiceInfo();
   const [student, setStudent] = useState<Student | null>(null);
   const [noteDays, setNoteDays] = useState<number | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
@@ -121,6 +123,12 @@ export default function Home() {
           )}
         </div>
       </div>
+
+      {service.news && (
+        <p className="news-line">
+          <Icon name="megaphone" size={18} /> {service.news}
+        </p>
+      )}
 
       {isStudent && (
         <>

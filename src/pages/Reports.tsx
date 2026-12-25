@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../lib/auth';
 import { useSettings } from '../lib/settings';
+import { serviceInfo } from '../lib/service';
 import { listAllAttendance, listBatches, listSessions, listStudents, listTerms } from '../lib/data';
 import { listBooks, type BookOption } from '../lib/examSchedule';
 import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
@@ -17,6 +18,7 @@ import type { AttendanceRecord, Batch, Student, Term } from '../lib/types';
 export default function Reports() {
   const { profile } = useAuth();
   const { settings } = useSettings();
+  const churchName = serviceInfo(settings).name;
 
   const [tab, setTab] = useState<'term' | 'student'>('term');
   const [terms, setTerms] = useState<Term[]>([]);
@@ -231,7 +233,7 @@ export default function Reports() {
       {!loading && tab === 'term' && (
         <div className="card print-area">
           <div className="print-head">
-            <div className="print-church">كنيسة السيدة العذراء ومار يوحنا الحبيب، فيصل</div>
+            <div className="print-church">{churchName}</div>
             <div className="print-title">
               كشف الترم — {termName}
               {bookId !== 'all' ? ` — ${books.find((b) => b.id === bookId)?.title ?? ''}` : ''}
@@ -311,7 +313,7 @@ export default function Reports() {
           {selected && (
             <div className="card print-area">
               <div className="print-head">
-                <div className="print-church">كنيسة السيدة العذراء ومار يوحنا الحبيب، فيصل</div>
+                <div className="print-church">{churchName}</div>
                 <div className="print-title">كشف دارس — {selected.student.name} — {termName}</div>
               </div>
               <div className="card-title">

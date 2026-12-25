@@ -31,6 +31,18 @@ export interface NoteItem {
   label: string;
 }
 
+/** بيانات الخدمة اللي بتظهر للناس: الاسم واللوجو وسطر الأخبار. */
+export interface ServiceInfo {
+  /** اسم الخدمة زي ما يظهر في الشريط وفي رأس التقارير */
+  name: string;
+  /** اسم النظام نفسه (افتراضي «نظام إعداد خدام») */
+  systemName: string;
+  /** سطر الأخبار اللي الأب الكاهن بيعدّله — بيظهر في الصفحة التعريفية والرئيسية */
+  news: string;
+  /** لوجو الخدمة كـdata URL (اختياري — بديل الصليب في الشريط) */
+  logo: string;
+}
+
 export interface Settings {
   version: number;
   studyDay: number; // ٦ = السبت
@@ -63,6 +75,8 @@ export interface Settings {
     /** سطر منفصل (مش مكوّن): بيتضاف أو بيتخصم بعد مجموع المكوّنات */
     adjustment: { label: string; defaultBonusPercent: number; defaultDeductionPercent: number };
   };
+  /** الاسم واللوجو وسطر الأخبار — بتتعدل من الإعدادات ومش ثابتة في الكود */
+  service?: ServiceInfo;
   studentCode: { prefix: string; sequenceDigits: number; randomLength: number };
   terms: {
     firstTerm: { fromMonth: number; toMonth: number };

@@ -237,7 +237,13 @@ const COLLECTIONS: Record<string, any[]> = {
 
 const DOCS: Record<string, any> = {
   ['users/' + UID]: USERS[ROLE] ?? USERS.developer,
-  'settings/system': BASE_SETTINGS,
+  'settings/system': {
+    ...BASE_SETTINGS,
+    service: {
+      ...(BASE_SETTINGS.service ?? { name: '', systemName: 'نظام إعداد خدام', news: '', logo: '' }),
+      news: 'التقديم للدفعة الجديدة فتح — آخر ميعاد ١٥ يناير.',
+    },
+  },
   'meta/bootstrap': { uid: 'u-developer' },
   ...Object.fromEntries(STUDENTS.map((s) => [`students/${s.id}`, s])),
   ...Object.fromEntries(BATCHES.map((b) => [`batches/${b.id}`, b])),

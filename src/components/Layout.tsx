@@ -5,8 +5,7 @@ import { ROLE_LABELS } from '../lib/types';
 import CopticCross from './CopticCross';
 import Icon, { type IconName } from './Icon';
 import { listMyNotifications, markAllRead, type AppNotification } from '../lib/notifications';
-
-export const SERVICE_NAME = 'كنيسة السيدة العذراء ومار يوحنا الحبيب، فيصل';
+import { useServiceInfo } from '../lib/service';
 
 interface NavItem {
   to: string;
@@ -22,6 +21,7 @@ interface NavItem {
  */
 export default function Layout() {
   const { profile, logout } = useAuth();
+  const service = useServiceInfo();
   const navigate = useNavigate();
   const location = useLocation();
   const [menuOpen, setMenuOpen] = useState(false);
@@ -68,10 +68,10 @@ export default function Layout() {
   const daily: NavItem[] = [
     { to: '/app', label: 'الرئيسية', icon: 'home', end: true },
     ...(can.manageStudents(profile.role)
-      ? [{ to: '/app/students', label: 'الدارسين', icon: 'users' }]
+      ? [{ to: '/app/students', label: 'الدارسين', icon: 'users' as const }]
       : []),
     ...(can.recordAttendance(profile.role)
-      ? [{ to: '/app/attendance', label: 'حضور السبت', icon: 'check' }]
+      ? [{ to: '/app/attendance', label: 'حضور السبت', icon: 'check' as const }]
       : []),
     ...(profile.role === 'student'
       ? [
@@ -104,7 +104,7 @@ export default function Layout() {
       ? [{ to: '/app/attempts', label: 'المحاولات', icon: 'layers' as const }]
       : []),
     ...(can.reviewNotes(profile.role)
-      ? [{ to: '/app/review', label: 'مراجعة النوتة', icon: 'search' }]
+      ? [{ to: '/app/review', label: 'مراجعة النوتة', icon: 'search' as const }]
       : []),
   ];
 
@@ -119,9 +119,9 @@ export default function Layout() {
         ...(can.manageAccounts(profile.role)
           ? [{ to: '/app/accounts', label: 'إدارة الحسابات', icon: 'user' as const }]
           : []),
-        { to: '/app/setup', label: 'تهيئة النظام', icon: 'layers' },
+        { to: '/app/setup', label: 'تهيئة النظام', icon: 'layers' as const },
         { to: '/app/backup', label: 'النسخ الاحتياطي', icon: 'folder' as const },
-        { to: '/app/settings', label: 'الإعدادات', icon: 'settings' },
+        { to: '/app/settings', label: 'الإعدادات', icon: 'settings' as const },
       ]
     : [];
 
@@ -152,11 +152,15 @@ export default function Layout() {
 
         <div className="brand">
           <span className="cross">
-            <CopticCross size={30} />
+            {service.logo ? (
+              <img src={service.logo} alt="" className="brand-logo" />
+            ) : (
+              <CopticCross size={30} />
+            )}
           </span>
           <span>
-            <span className="brand-name">نظام إعداد خدام</span>
-            <span className="brand-sub">{SERVICE_NAME}</span>
+            <span className="brand-name">{service.systemName}</span>
+            {service.name && <span className="brand-sub">{service.name}</span>}
           </span>
         </div>
 

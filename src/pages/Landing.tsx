@@ -3,9 +3,8 @@ import { useSettings } from '../lib/settings';
 import { ROLE_LABELS } from '../lib/types';
 import CopticCross from '../components/CopticCross';
 import PublicShell from '../components/PublicShell';
+import { useServiceInfo } from '../lib/service';
 import Icon, { type IconName } from '../components/Icon';
-
-const SERVICE = 'كنيسة السيدة العذراء ومار يوحنا الحبيب، فيصل';
 
 const ROLE_HINTS: Record<string, string> = {
   student: 'ملفه الدراسي وحضوره ودرجاته ونوته الروحية',
@@ -40,6 +39,7 @@ const minutesLabel = (m: number) =>
 
 export default function Landing() {
   const { settings } = useSettings();
+  const service = useServiceInfo();
 
   return (
     <PublicShell
@@ -61,7 +61,7 @@ export default function Landing() {
         <h1>
           نظام <span>خدمة إعداد الخدام</span>
         </h1>
-        <h2>{SERVICE}</h2>
+        {service.name && <h2>{service.name}</h2>}
         <p className="public-motto">سنتان · أربعة كتب · سبت واحد في الأسبوع</p>
         <p>
           ملف واحد لكل دارس: حضوره، أعمال سنته، ونوته الروحية — كل فئة بتشوف اللي يخصها بس.
@@ -261,6 +261,11 @@ export default function Landing() {
       <section className="public-section">
         <h2 className="section-title">أخبارنا</h2>
         <div className="gold-line" style={{ margin: '10px auto 22px' }} />
+        {service.news && (
+          <p className="news-line">
+            <Icon name="megaphone" size={18} /> {service.news}
+          </p>
+        )}
         <div className="public-news">
           <div className="grid-3">
             {NEWS.map((n) => (
@@ -298,7 +303,7 @@ export default function Landing() {
         <div className="gold-line" style={{ margin: '0 auto 16px' }} />
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
           <CopticCross size={22} />
-          <span className="sub-note">{SERVICE}</span>
+          <span className="sub-note">{service.name || service.systemName}</span>
         </div>
         <p className="footnote">
           نظام خدمة إعداد الخدام — البيانات الدراسية محفوظة في Firebase، والصلاحيات بتتفحص على

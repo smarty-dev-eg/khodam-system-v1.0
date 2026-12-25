@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../lib/auth';
-import { useSettings, type Settings } from '../lib/settings';
+import { useSettings, type ServiceInfo, type Settings } from '../lib/settings';
+import { primeServiceInfo, SERVICE_FALLBACK, serviceInfo } from '../lib/service';
 import { resolveExamSettings } from '../lib/exams';
 import { useToast } from '../components/Toast';
 import { Link } from 'react-router-dom';
@@ -36,6 +37,34 @@ function Num({
   );
 }
 
+/** صورة اللوجو بتتصغّر لـ٢٥٦ بكسل وبتتحفظ كـdata URL، عشان مستند الإعدادات يفضل صغير. */
+function readLogo(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    if (!file.type.startsWith('image/')) return reject(new Error('الملف لازم يكون صورة.'));
+    if (file.size > 2 * 1024 * 1024) return reject(new Error('الصورة كبيرة — خلّيها أقل من ٢ ميجا.'));
+    const reader = new FileReader();
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        const scale = Math.min(1, 256 / Math.max(img.width, img.height));
+        const w = Math.max(1, Math.round(img.width * scale));
+        const h = Math.max(1, Math.round(img.height * scale));
+        const canvas = document.createElement('canvas');
+        canvas.width = w;
+        canvas.height = h;
+        const ctx = canvas.getContext('2d');
+        if (!ctx) return reject(new Error('مش قادر أقرا الصورة.'));
+        ctx.drawImage(img, 0, 0, w, h);
+        resolve(canvas.toDataURL('image/png'));
+      };
+      img.onerror = () => reject(new Error('الملف مش صورة صالحة.'));
+      img.src = String(reader.result);
+    };
+    reader.onerror = () => reject(new Error('مش قادر أقرا الملف.'));
+    reader.readAsDataURL(file);
+  });
+}
+
 export default function SettingsView() {
   const { profile } = useAuth();
   const { settings, error } = useSettings();
@@ -49,6 +78,7 @@ export default function SettingsView() {
     const clone = structuredClone(settings);
     // الإعدادات المحفوظة قبل ما قسم الامتحانات يتولد بترجع للقايمة الافتراضية
     clone.exams = resolveExamSettings(settings);
+    clone.service = serviceInfo(settings);
     setDraft(clone);
   }, [settings]);
 
@@ -82,6 +112,12 @@ export default function SettingsView() {
     fn(next);
     setDraft(next);
   };
+
+  const patchService = (fn: (v: ServiceInfo) => void) =>
+    patch((d) => {
+      d.service = { ...SERVICE_FALLBACK, ...(d.service ?? {}) };
+      fn(d.service);
+    });
 
   const workWeightsTotal = draft.work.components.reduce((sum, c) => sum + Number(c.weightPercent || 0), 0);
   const examSubjects = draft.exams?.subjects ?? [];
@@ -127,6 +163,7 @@ export default function SettingsView() {
         { ...draft, updatedAt: serverTimestamp(), updatedBy: profile.uid },
         { merge: true },
       );
+      if (draft.service) primeServiceInfo(serviceInfo(draft));
       toast.push('اتحفظت الإعدادات.');
     } catch (e) {
       setSaveError((e as Error).message);
@@ -161,6 +198,81 @@ export default function SettingsView() {
       <div className="warning-msg">
         الأرقام دي هي اللي شاشات أعمال السنة والامتحانات والنتيجة والأهلية بتقرا منها. أي تعديل هنا
         بيسري على الرصد الجديد، والدرجات المرصودة قبل كده بتحتفظ بالوزن والدرجة العظمى اللي اتحسبت بيهم.
+      </div>
+
+      <div className="card">
+        <div className="card-title">
+          <Icon name="settings" />
+          الإعدادات العامة
+        </div>
+        <div className="gold-line" />
+        <p className="card-note">
+          الاسم واللوجو وسطر الأخبار اللي بيظهروا للناس في الشريط والصفحة التعريفية ورأس التقارير.
+          التعديل هنا بيسري على طول من غير ما نعيد بناء النظام.
+        </p>
+        <div className="form-grid">
+          <div className="form-group">
+            <label>اسم الخدمة</label>
+            <input
+              value={draft.service?.name ?? ''}
+              onChange={(e) => patchService((v) => (v.name = e.target.value))}
+              placeholder="مثال: كنيسة …"
+            />
+            <div className="footnote">بيظهر تحت اسم النظام في الشريط، وفي رأس التقارير المطبوعة.</div>
+          </div>
+          <div className="form-group">
+            <label>اسم النظام</label>
+            <input
+              value={draft.service?.systemName ?? ''}
+              onChange={(e) => patchService((v) => (v.systemName = e.target.value))}
+            />
+            <div className="footnote">السطر الكبير في الشريط العلوي.</div>
+          </div>
+          <div className="form-group form-span">
+            <label>سطر الأخبار</label>
+            <textarea
+              rows={2}
+              value={draft.service?.news ?? ''}
+              onChange={(e) => patchService((v) => (v.news = e.target.value))}
+              placeholder="إعلان قصير بيظهر في الرئيسية والصفحة التعريفية — سيبه فاضي لو مفيش."
+            />
+          </div>
+        </div>
+        <div className="logo-row">
+          <div className="logo-preview">
+            {draft.service?.logo ? (
+              <img src={draft.service.logo} alt="لوجو الخدمة" />
+            ) : (
+              <span className="logo-empty">مفيش لوجو — بيظهر الصليب</span>
+            )}
+          </div>
+          <div className="logo-acts">
+            <label className="btn btn-outline logo-pick">
+              <Icon name="folder" size={16} /> اختار صورة
+              <input
+                type="file"
+                accept="image/*"
+                onChange={async (e) => {
+                  const file = e.target.files?.[0];
+                  if (!file) return;
+                  try {
+                    const data = await readLogo(file);
+                    patchService((v) => (v.logo = data));
+                  } catch (err) {
+                    setSaveError((err as Error).message);
+                  }
+                  e.target.value = '';
+                }}
+              />
+            </label>
+            {draft.service?.logo && (
+              <button className="btn btn-outline" onClick={() => patchService((v) => (v.logo = ''))}>
+                شيل اللوجو
+              </button>
+            )}
+            <p className="footnote">بيتصغّر لـ٢٥٦ بكسل وبيتحفظ مع الإعدادات. لو مفيش لوجو، الشريط بيظهر الصليب.</p>
+          </div>
+        </div>
       </div>
 
       <div className="card">
