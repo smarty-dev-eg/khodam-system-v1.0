@@ -285,6 +285,72 @@ const STUDENT_LEAVES = [
   { id: 'lv2', studentId: 's3', studentName: 'كيرلس عماد', kind: 'interrupt', reason: 'انتقال الأسرة خارج المنطقة', startDate: '2026-11-15', decision: 'approved', decidedByName: 'مينا فايز', decisionNote: 'اتكلمت معاه وأكد الظرف' },
 ];
 
+
+const CORRECTIONS = [
+  {
+    id: 'cr1', type: 'personalData', studentId: 's1', studentName: 'مارك رامي',
+    requesterUid: 'u-student', requesterName: 'مارك رامي', requesterRole: 'student',
+    target: 'رقم تليفون الدارس', currentValue: '0100 123 4567', requestedValue: '0100 765 4321',
+    reason: 'الرقم القديم اتغير من سنة والرسائل بتوصل لغيره', evidence: 'صورة خط التليفون',
+    state: 'reviewing', assigneeUid: 'u-amin', assigneeName: 'مينا فايز',
+    history: [
+      { at: '2026-12-23T18:10:00Z', state: 'new', action: 'تقديم الطلب', byName: 'مارك رامي' },
+      { at: '2026-12-24T09:05:00Z', state: 'reviewing', action: 'بدء المراجعة', byName: 'مينا فايز' },
+    ],
+    createdAt: '2026-12-23T18:10:00Z',
+  },
+  {
+    id: 'cr2', type: 'attendance', studentId: 's2', studentName: 'أندرو ميلاد',
+    requesterUid: 'u-servant', requesterName: 'بيشوي سمير', requesterRole: 'servant',
+    target: 'حضور السبت ١٩ ديسمبر', currentValue: 'غايب محاضرتين', requestedValue: 'حاضر متأخر ٣٥ دقيقة',
+    reason: 'وصل ٦:٣٥ واتسجل غايب بالغلط', evidence: '',
+    state: 'new',
+    history: [{ at: '2026-12-24T19:20:00Z', state: 'new', action: 'تقديم الطلب', byName: 'بيشوي سمير' }],
+    createdAt: '2026-12-24T19:20:00Z',
+  },
+  {
+    id: 'cr3', type: 'examMark', studentId: 's2', studentName: 'أندرو ميلاد',
+    requesterUid: 'u-servant', requesterName: 'بيشوي سمير', requesterRole: 'servant',
+    target: 'درجة مادة علم النفس', currentValue: '٥٣', requestedValue: '٦٣',
+    reason: 'الدرجة في الكشكول ٦٣ واتكتبت ٥٣', evidence: 'صورة ورقة الإجابة',
+    state: 'accepted',
+    decision: { at: '2026-12-24T20:00:00Z', byName: 'القمص يوحنا', reason: 'اتأكدت من ورقة الإجابة' },
+    history: [
+      { at: '2026-12-24T18:30:00Z', state: 'new', action: 'تقديم الطلب', byName: 'بيشوي سمير' },
+      { at: '2026-12-24T19:00:00Z', state: 'reviewing', action: 'بدء المراجعة', byName: 'مينا فايز' },
+      { at: '2026-12-24T20:00:00Z', state: 'accepted', action: 'قرار بالقبول', byName: 'القمص يوحنا', note: 'اتأكدت من ورقة الإجابة' },
+    ],
+    createdAt: '2026-12-24T18:30:00Z',
+  },
+  {
+    id: 'cr4', type: 'note', studentId: 's4', studentName: 'يوسف نبيل',
+    requesterUid: 'u-student', requesterName: 'يوسف نبيل', requesterRole: 'student',
+    target: 'نوتة يوم ٢٠ ديسمبر', currentValue: 'مسجلة غلط على يوم ٢١', requestedValue: 'تتنقل ليوم ٢٠',
+    reason: 'كتبتها بعد نص الليل فاتسجلت على اليوم اللي بعده', evidence: '',
+    state: 'executed',
+    executedAt: '2026-12-22T10:15:00Z', executedByName: 'مينا فايز',
+    history: [
+      { at: '2026-12-21T22:40:00Z', state: 'new', action: 'تقديم الطلب', byName: 'يوسف نبيل' },
+      { at: '2026-12-22T09:30:00Z', state: 'accepted', action: 'قرار بالقبول', byName: 'مينا فايز', note: 'اليوم واضح من وقت الإرسال' },
+      { at: '2026-12-22T10:15:00Z', state: 'executed', action: 'تسجيل تنفيذ التصحيح', byName: 'مينا فايز' },
+    ],
+    createdAt: '2026-12-21T22:40:00Z',
+  },
+  {
+    id: 'cr5', type: 'eligibility', studentId: 's2', studentName: 'أندرو ميلاد',
+    requesterUid: 'u-student', requesterName: 'أندرو ميلاد', requesterRole: 'student',
+    target: 'أهلية دخول امتحان الترم', currentValue: 'غير مؤهل — أعمال السنة ٥٣.٦٪', requestedValue: 'مراجعة الحساب',
+    reason: 'درجة التحضير محسوبة مرتين', evidence: '',
+    state: 'rejected',
+    decision: { at: '2026-12-23T12:00:00Z', byName: 'مينا فايز', reason: 'الحساب مطابق لكشف أعمال السنة ومفيش تكرار' },
+    history: [
+      { at: '2026-12-22T20:10:00Z', state: 'new', action: 'تقديم الطلب', byName: 'أندرو ميلاد' },
+      { at: '2026-12-23T12:00:00Z', state: 'rejected', action: 'قرار بالرفض', byName: 'مينا فايز', note: 'الحساب مطابق لكشف أعمال السنة' },
+    ],
+    createdAt: '2026-12-22T20:10:00Z',
+  },
+];
+
 const COLLECTIONS: Record<string, any[]> = {
   users: ACCOUNTS,
   roles: ROLES,
@@ -305,6 +371,7 @@ const COLLECTIONS: Record<string, any[]> = {
   notifications: NOTIFICATIONS,
   attempts: ATTEMPTS,
   applications: APPLICATIONS,
+  corrections: CORRECTIONS,
   studentLeaves: STUDENT_LEAVES,
   terms: [{ id: '2026-T1', name: 'الترم الأول ٢٠٢٦', startDate: '2026-07-01', endDate: '2026-12-31' }],
   books: [{ id: 'book-1', number: 1, title: 'الكتاب الأول' }],

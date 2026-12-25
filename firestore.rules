@@ -142,6 +142,23 @@ service cloud.firestore {
       allow write: if isStaff();
     }
 
+    // ---------------- مركز الطلبات (التصحيح والتظلمات) ----------------
+    // صاحب الطلب بيكتب طلبه بنفسه وبحالة «جديد» بس، والمسؤولون بيراجعوا ويقرروا.
+    // مفيش أي مسار هنا بيعدّل سجل رسمي: التعديل بيتم من شاشة السجل،
+    // والمركز بيسجل الطلب وقراره وتنفيذه في سجله هو.
+    match /corrections/{requestId} {
+      allow read: if isServant() || request.auth.uid == resource.data.requesterUid;
+      allow create: if signedIn() &&
+        request.resource.data.state == 'new' &&
+        request.resource.data.requesterUid == request.auth.uid &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() >= 6 &&
+        request.resource.data.target is string &&
+        request.resource.data.target.size() >= 3;
+      allow update: if isStaff();
+      allow delete: if isRole('developer');
+    }
+
     // ---------------- سجل التأجيل والانقطاع والعودة ----------------
     // كل طلب بيتسجل بسببه وقراره، ومفيش حذف: التاريخ القديم بيفضل زي ما هو.
     // الموافقة هي اللي بتغيّر حالة الدارس، والقرار بيتكتب باسم صاحبه.
