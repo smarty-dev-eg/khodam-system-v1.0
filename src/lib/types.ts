@@ -60,6 +60,8 @@ export interface Student {
   batchId: string;
   /** المجموعة جوه الدفعة (§4.3) — نص حر بيقترحه النظام من المجموعات المستخدمة */
   group?: string;
+  /** سجل نقل الدارس بين المجموعات — السجلات القديمة بتفضل مربوطة بالدارس نفسه */
+  groupHistory?: { group: string; at: string; by: string }[];
   status: StudentStatus;
   joinedTermId?: string;
   /** الخدام المسؤولين عن الدارس ده (uid) — القواعد بتعتمد عليهم في القراءة */
@@ -242,9 +244,15 @@ export function emptyMatrix(): PermissionMatrix {
   return m;
 }
 
+export type BatchStatus = 'preparing' | 'active' | 'archived';
+
 export interface Batch {
   id: string;
   name: string;
+  /** سنة الدفعة كما كتبها أمين الخدمة (نص حر) */
+  year?: string;
+  /** مرحلة الدفعة: تحت التجهيز / شغالة / مقفولة */
+  status?: BatchStatus;
   intakeTermId?: string;
   startBookId?: string;
   servantIds?: string[];
@@ -256,6 +264,18 @@ export interface Batch {
   archivedByName?: string;
   restoredAt?: unknown;
   restoredBy?: string;
+}
+
+/** مجموعة جوه دفعة: اسم وسعة اختيارية. الدارس بيتسجل باسم المجموعة. */
+export interface BatchGroup {
+  id: string;
+  batchId: string;
+  name: string;
+  capacity?: number;
+  order?: number;
+  createdAt?: unknown;
+  createdBy?: string;
+  createdByName?: string;
 }
 
 export interface Term {

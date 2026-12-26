@@ -26,6 +26,7 @@ import MyRecord from './pages/MyRecord';
 import Backup from './pages/Backup';
 import ApprovalCenter from './pages/ApprovalCenter';
 import DecisionsLog from './pages/DecisionsLog';
+import Batches from './pages/Batches';
 import StudentPath from './pages/StudentPath';
 import Reports from './pages/Reports';
 import Attempts from './pages/Attempts';
@@ -87,6 +88,7 @@ export default function App() {
       >
         <Route index element={<Home />} />
         <Route path="students" element={<Students />} />
+        <Route path="batches" element={<Batches />} />
         <Route path="students/new" element={<StudentEditor />} />
         <Route path="students/:id" element={<StudentEditor />} />
         <Route path="attendance" element={<Attendance />} />

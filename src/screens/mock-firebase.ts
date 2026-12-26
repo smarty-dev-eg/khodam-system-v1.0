@@ -47,7 +47,16 @@ const STUDENTS = [
   { id: 's8', code: 'KH-24-0008-QR56', name: 'ستيفن ماهر', email: 'steven@example.com', phone: '0129 333 4444', batchId: 'batch-current', status: 'postponed', serialNumber: '304', group: 'مجموعة ٢', servantIds: ['u-servant'], khodamBook: 'الكتاب الثالث' },
 ];
 
-const BATCHES = [{ id: 'batch-current', name: 'الدفعة الحالية', intakeTermId: '2027-T2', startBookId: 'book-1', servantIds: [] }];
+const BATCHES = [
+  { id: 'batch-current', name: 'الدفعة الحالية', year: '٢٠٢٧', status: 'active', intakeTermId: '2027-T2', startBookId: 'book-1', servantIds: [] },
+  { id: 'batch-summer', name: 'دفعة صيف ٢٠٢٧', year: '٢٠٢٧', status: 'preparing', intakeTermId: '2027-T2', startBookId: 'book-1', servantIds: [] },
+];
+
+const BATCH_GROUPS = [
+  { id: 'bg-1', batchId: 'batch-current', name: 'مجموعة ١', capacity: 12, order: 1 },
+  { id: 'bg-2', batchId: 'batch-current', name: 'مجموعة ٢', capacity: 12, order: 2 },
+  { id: 'bg-3', batchId: 'batch-summer', name: 'مجموعة صيف ١', order: 1 },
+];
 
 const SESSIONS = [
   { id: 'sess-today', offeringId: 'batch-current', date: '2026-12-25', status: 'scheduled', lectures: [{ no: 1 }, { no: 2 }] },
@@ -403,6 +412,7 @@ const COLLECTIONS: Record<string, any[]> = {
   ],
   students: STUDENTS,
   batches: BATCHES,
+  batchGroups: BATCH_GROUPS,
   attendance: ATTENDANCE,
   sessions: SESSIONS,
   offerings: OFFERINGS,

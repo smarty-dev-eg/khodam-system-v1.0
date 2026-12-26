@@ -76,6 +76,7 @@ import { createCorrection, decideCorrection, executeCorrection, listCorrections 
 import { writeCourseworkMark } from '../src/lib/coursework';
 import { activeDelegationFor, createDelegation, createDuty, listDuties, revokeDelegation } from '../src/lib/duties';
 import { commitStudentImport, listImportRuns, listImportedStudents, previewStudents, verifyImportedStudents } from '../src/lib/imports';
+import { assignStudentGroup, createBatch, createBatchGroup, listBatchGroups, updateBatch } from '../src/lib/batches';
 import { dashboardNumbers } from '../src/lib/dashboard';
 import { listMyNotifications, markAllRead, notifyUser } from '../src/lib/notifications';
 import { setViewer } from '../src/lib/scope';
@@ -132,8 +133,12 @@ async function main() {
   await setDoc(doc(db, 'terms', '2027-T2'), {
     name: 'الترم الثاني ٢٠٢٧', startDate: '2027-01-01', endDate: '2027-06-30', saturdays: [],
   });
+  // الدفعة بيعملها أمين الخدمة (أو الأب)، مش مسؤول النظام — قواعد §18.4.
+  await signOut(auth);
+  await signInWithEmailAndPassword(auth, 'amin@rehearsal.test', PASS);
+  setViewer({ uid: uids.amin, email: 'amin@rehearsal.test', name: 'مينا فايز', role: 'amin' as never, status: 'active' });
   await setDoc(doc(db, 'batches', 'batch-current'), {
-    name: 'الدفعة الحالية', intakeTermId: '2027-T2', startBookId: 'book-1', servantIds: [],
+    name: 'الدفعة الحالية', year: '٢٠٢٧', status: 'active', intakeTermId: '2027-T2', startBookId: 'book-1', servantIds: [],
   });
   await signOut(auth);
 
@@ -1365,6 +1370,65 @@ async function main() {
     const quoted = toCsv(['x'], [['قال "تمام"']]);
     assert(quoted.includes('""تمام""'), 'علامات التنصيص مش مهروبة');
     return 'رأس + فاصلة جوه نص + تنصيص مهروب + خانة فاضية';
+  });
+
+  // ---------- ١٢.98) الدفعات والمجموعات (§18.4) ----------
+  await step(12.98, 'الدفعات والمجموعات: إنشاء وتوزيع ونقل بدون فقد تاريخ', async () => {
+    await signIn('amin');
+    const before = await listBatches();
+    const batchId = await createBatch(
+      { name: 'دفعة اختبار ٢٠٢٨', year: '٢٠٢٨', status: 'preparing' },
+      before,
+      { uid: uids.amin, name: 'مينا فايز' },
+    );
+    let groups = await listBatchGroups(batchId);
+    await createBatchGroup({ batchId, name: 'مجموعة أ', capacity: 12 }, groups, { uid: uids.amin, name: 'مينا فايز' });
+    groups = await listBatchGroups(batchId);
+    await createBatchGroup({ batchId, name: 'مجموعة ب' }, groups, { uid: uids.amin, name: 'مينا فايز' });
+    groups = await listBatchGroups(batchId);
+    assert(groups.length === 2, `مجموعات الدفعة ${groups.length}`);
+
+    const target = created[0];
+    const attendanceBefore = (await listAllAttendance()).filter((r) => r.studentId === target.id).length;
+
+    await assignStudentGroup(target, 'مجموعة أ', { uid: uids.amin, name: 'مينا فايز' });
+    let after = await getStudent(target.id);
+    assert(after?.group === 'مجموعة أ', `المجموعة ${after?.group}`);
+
+    await assignStudentGroup(after!, 'مجموعة ب', { uid: uids.amin, name: 'مينا فايز' });
+    after = await getStudent(target.id);
+    assert(after?.group === 'مجموعة ب', `المجموعة بعد النقل ${after?.group}`);
+    const history = (after?.groupHistory ?? []) as { group: string }[];
+    assert(history.length === 2, `سجل النقل ${history.length}`);
+    const attendanceAfter = (await listAllAttendance()).filter((r) => r.studentId === target.id).length;
+    assert(attendanceBefore === attendanceAfter, 'سجلات الحضور اتغيّرت بالنقل');
+
+    await signIn('developer');
+    let batchDenied = false;
+    try {
+      await createBatch(
+        { name: 'دفعة المطور', year: '٢٠٢٨', status: 'preparing' },
+        await listBatches(),
+        { uid: uids.developer, name: 'مسؤول النظام' },
+      );
+    } catch {
+      batchDenied = true;
+    }
+    assert(batchDenied, 'مسؤول النظام قدر ينشئ دفعة');
+    let assignDenied = false;
+    try {
+      const fresh = await getStudent(target.id);
+      await assignStudentGroup(fresh!, 'مجموعة أ', { uid: uids.developer, name: 'مسؤول النظام' });
+    } catch {
+      assignDenied = true;
+    }
+    assert(assignDenied, 'مسؤول النظام قدر يوزّع دارس');
+
+    await signIn('amin');
+    await updateBatch(batchId, { status: 'active' });
+    const batches = await listBatches();
+    assert(batches.find((b) => b.id === batchId)?.status === 'active', 'حالة الدفعة ما اتغيّرتش');
+    return `دفعة + ${groups.length} مجموعات · توزيع ونقل · سجل نقل ${history.length} · الحضور ${attendanceAfter} زي ما هو · المطور ممنوع`;
   });
 
   // ---------- ١٣) إرسال النتائج ----------

@@ -125,7 +125,8 @@ service cloud.firestore {
       allow read: if canReadStudent(studentId) ||
         (isRole('student') && profile().linkedId == studentId);
       allow create: if isStaff();
-      allow update: if isStaff() &&
+      // مسؤول النظام بيقرا بس — مابيغيّرش بيانات دارس (§18.6).
+      allow update: if isStaff() && !isRole('developer') &&
         request.resource.data.code == resource.data.code; // الكود ثابت
       // المسح لمسؤول النظام بس: للدارس اللي اتضاف بالغلط أو دارس تجربة.
       // الأرشفة (status) هي الطريق العادي لسحب دارس، والمسح بيمسح ملفه مش سجلاته.
@@ -231,7 +232,17 @@ service cloud.firestore {
     // والأب الكاهن بيعتمد، ومسؤول النظام للصيانة. مفيش حذف لدفعة فيها دارسين.
     match /batches/{id} {
       allow read: if signedIn();
-      allow write: if isLeadership();
+      // الإعداد مش قرار أكاديمي: أمين الخدمة بيعمل الدفعة، والأب بيعتمدها،
+      // ومسؤول النظام بيقرا بس (§18.4 و§18.6).
+      allow create, update: if isRole('amin') || isRole('priest');
+      allow delete: if isRole('priest');
+    }
+
+    // مجموعات الدفعة: اسم وسعة، والدارس بيشيل اسم المجموعة.
+    match /batchGroups/{id} {
+      allow read: if signedIn();
+      allow create, update: if isRole('amin') || isRole('priest');
+      allow delete: if isRole('priest');
     }
 
     match /books/{id} {
