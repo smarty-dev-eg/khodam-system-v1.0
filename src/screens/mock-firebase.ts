@@ -36,10 +36,14 @@ const USERS: Record<string, any> = {
 };
 
 const STUDENTS = [
-  { id: 's1', code: 'KH-27-0001-AB12', name: 'مارك رامي', email: 'mark@example.com', phone: '0100 123 4567', batchId: 'batch-current', status: 'active', serialNumber: '441', deaconry: 'إبصالتوس', group: 'مجموعة ١', servantIds: ['u-servant'] },
-  { id: 's2', code: 'KH-27-0002-CD34', name: 'أندرو ميلاد', email: 'andrew@example.com', phone: '0111 222 3333', batchId: 'batch-current', status: 'active', serialNumber: '442', deaconry: 'أغنسطس', group: 'مجموعة ١', servantIds: ['u-servant'] },
-  { id: 's3', code: 'KH-27-0003-EF56', name: 'كيرلس عماد', email: 'kirollos@example.com', phone: '0122 333 4444', batchId: 'batch-current', status: 'listener', serialNumber: '443', group: 'مجموعة ٢', servantIds: [] },
-  { id: 's4', code: 'KH-27-0004-GH78', name: 'يوسف نبيل', email: 'youssef@example.com', phone: '0128 555 6666', batchId: 'batch-current', status: 'active', serialNumber: '444', deaconry: 'أناغنوستس', group: 'مجموعة ٢', servantIds: ['u-servant'] },
+  { id: 's1', code: 'KH-27-0001-AB12', name: 'مارك رامي', email: 'mark@example.com', phone: '0100 123 4567', batchId: 'batch-current', status: 'active', serialNumber: '441', deaconry: 'إبصالتوس', group: 'مجموعة ١', servantIds: ['u-servant'], khodamBook: 'الكتاب الأول' },
+  { id: 's2', code: 'KH-27-0002-CD34', name: 'أندرو ميلاد', email: 'andrew@example.com', phone: '0111 222 3333', batchId: 'batch-current', status: 'active', serialNumber: '442', deaconry: 'أغنسطس', group: 'مجموعة ١', servantIds: ['u-servant'], khodamBook: 'الكتاب الأول' },
+  { id: 's3', code: 'KH-27-0003-EF56', name: 'كيرلس عماد', email: 'kirollos@example.com', phone: '0122 333 4444', batchId: 'batch-current', status: 'listener', serialNumber: '443', group: 'مجموعة ٢', servantIds: [], khodamBook: 'الكتاب الأول' },
+  { id: 's4', code: 'KH-27-0004-GH78', name: 'يوسف نبيل', email: 'youssef@example.com', phone: '0128 555 6666', batchId: 'batch-current', status: 'active', serialNumber: '444', deaconry: 'أناغنوستس', group: 'مجموعة ٢', servantIds: ['u-servant'], khodamBook: 'الكتاب الثالث' },
+  { id: 's5', code: 'KH-22-0005-JK90', name: 'مينا صفوت', email: 'mina@example.com', phone: '0101 777 8888', batchId: 'batch-current', status: 'graduated', serialNumber: '301', group: 'مجموعة ١', servantIds: ['u-servant'], khodamBook: 'الكتاب الأول' },
+  { id: 's6', code: 'KH-23-0006-LM12', name: 'بيشوي رائف', email: 'bishoy@example.com', phone: '0112 999 0000', batchId: 'batch-current', status: 'withdrawn', serialNumber: '302', group: 'مجموعة ٢', servantIds: [], khodamBook: 'الكتاب الأول' },
+  { id: 's7', code: 'KH-23-0007-NP34', name: 'ديفيد سامح', email: 'david@example.com', phone: '0123 111 2222', batchId: 'batch-current', status: 'interrupted', serialNumber: '303', group: 'مجموعة ١', servantIds: [], khodamBook: 'الكتاب الأول' },
+  { id: 's8', code: 'KH-24-0008-QR56', name: 'ستيفن ماهر', email: 'steven@example.com', phone: '0129 333 4444', batchId: 'batch-current', status: 'postponed', serialNumber: '304', group: 'مجموعة ٢', servantIds: ['u-servant'], khodamBook: 'الكتاب الثالث' },
 ];
 
 const BATCHES = [{ id: 'batch-current', name: 'الدفعة الحالية', intakeTermId: '2027-T2', startBookId: 'book-1', servantIds: [] }];

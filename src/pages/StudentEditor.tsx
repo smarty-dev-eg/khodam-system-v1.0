@@ -11,6 +11,7 @@ import {
   updateStudent,
 } from '../lib/data';
 import { previewStudentCode } from '../lib/codes';
+import { listBooks } from '../lib/examSchedule';
 import { withdrawAttemptsForStudent } from '../lib/attempts';
 import { useSettings } from '../lib/settings';
 import { summarizeAttendance } from '../lib/attendance';
@@ -45,7 +46,7 @@ const SCHOOL_YEARS = [
 const ENROLLMENT_YEARS = Array.from({ length: 11 }, (_, i) => String(2017 + i));
 
 const KHODAM_YEARS = ['السنة الأولى', 'السنة الثانية'];
-const KHODAM_BOOKS = ['الكتاب الأول', 'الكتاب الثالث'];
+// الكتب بتيجي من مجموعة books في Firestore — مفيش أسماء كتب مكتوبة في الكود.
 const DEACON_RANKS = ['أبصالطس', 'أغنسطس', 'لم يتم الرسامة'];
 const REGISTRATION_SYSTEMS = ['نظام جديد', 'نظام قديم'];
 
@@ -75,6 +76,7 @@ export default function StudentEditor() {
   const [docs, setDocs] = useState<Record<string, StudentDoc>>({});
   const [student, setStudent] = useState<Student | null>(null);
   const [groupOptions, setGroupOptions] = useState<string[]>([]);
+  const [bookOptions, setBookOptions] = useState<string[]>([]);
   const [code, setCode] = useState('');
   const [savedCode, setSavedCode] = useState('');
   const [form, setForm] = useState<FormState>({ studentState: 'متقدم' });
@@ -98,6 +100,9 @@ export default function StudentEditor() {
   useEffect(() => {
     listServants().then(setServants).catch(() => undefined);
     listBatches().then(setBatches).catch(() => undefined);
+    listBooks()
+      .then((rows) => setBookOptions(rows.map((b) => b.title).filter(Boolean)))
+      .catch(() => undefined);
     // المجموعات مش معرّفة في الإعدادات لسه، فالاقتراحات بتيجي من المجموعات المستخدمة فعلًا
     listStudents()
       .then((rows) =>
@@ -455,7 +460,16 @@ export default function StudentEditor() {
             <Field k="schoolYear" label="السنة الدراسية" required options={SCHOOL_YEARS} />
             <Field k="enrollmentYear" label="دفعة التسجيل" required options={ENROLLMENT_YEARS} />
             <Field k="khodamYear" label="السنة الدراسية في إعداد الخدام" required options={KHODAM_YEARS} />
-            <Field k="khodamBook" label="الكتاب الدراسي في إعداد الخدام" required options={KHODAM_BOOKS} />
+            <Field
+              k="khodamBook"
+              label="الكتاب الدراسي في إعداد الخدام"
+              required
+              options={
+                !v('khodamBook') || bookOptions.includes(v('khodamBook'))
+                  ? bookOptions
+                  : [v('khodamBook'), ...bookOptions]
+              }
+            />
             <div className="form-group">
               <label htmlFor="group">المجموعة</label>
               <input
