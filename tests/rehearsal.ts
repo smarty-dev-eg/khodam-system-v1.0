@@ -32,6 +32,7 @@ import {
   setBatchArchived,
 } from '../src/lib/archive';
 import { countBy, servantNames } from '../src/lib/reports';
+import { bookOptionsFor, listBooks } from '../src/lib/examSchedule';
 import { BASE_BOOKS, BASE_SETTINGS } from '../src/lib/setupData';
 import { saveCourseworkScore } from '../src/lib/coursework';
 import { maybeRaiseAbsenceAlert, standingFor } from '../src/lib/absence';
@@ -885,6 +886,36 @@ async function main() {
     assert(names === 'خادم ١ · خادم ٢', `أسماء الخدام ${names}`);
     assert(servantNames(fake[2], []) === '—', 'اللي مالوش خادم المفروض شرطة');
     return `حالات ${byStatus.map((r) => `${r.label} ${r.count}`).join(' · ')} · كتب ${byBook.length} · مجموعات ${byGroup.length} · دفعات ${byBatch.length}`;
+  });
+
+  await step(12.95, 'كتب الدارس: القايمة من Firestore والكتاب اللي مش في القايمة ما يتمسحش', async () => {
+    await signIn('priest');
+    await setDoc(doc(db, 'books', 'book-rehearsal'), { title: 'كتاب التمرين', number: 99 });
+    const books = await listBooks();
+    assert(books.some((b) => b.title === 'كتاب التمرين'), 'الكتاب الجديد مش ظاهر في القايمة');
+    const titles = books.map((b) => b.title);
+    const withStray = bookOptionsFor('كتاب قديم مش في القايمة', titles);
+    assert(withStray[0] === 'كتاب قديم مش في القايمة', 'كتاب الدارس القديم اتشال من الاختيارات');
+    assert(withStray.length === titles.length + 1, 'عدد الاختيارات غلط مع الكتاب الغريب');
+    assert(bookOptionsFor('كتاب التمرين', titles).length === titles.length, 'الكتاب الموجود اتكرر');
+    assert(bookOptionsFor('', titles).length === titles.length, 'الفراغ زوّد اختيار');
+
+    await signIn('servant');
+    const asServant = await listBooks();
+    assert(asServant.length === books.length, 'الخادم مش قادر يقرا الكتب');
+    let servantDenied = false;
+    try {
+      await setDoc(doc(db, 'books', 'book-servant-try'), { title: 'محاولة خادم', number: 98 });
+    } catch {
+      servantDenied = true;
+    }
+    assert(servantDenied, 'الخادم قدر يضيف كتاب — المفروض ممنوع');
+
+    await signIn('priest');
+    await deleteDoc(doc(db, 'books', 'book-rehearsal'));
+    const after = await listBooks();
+    assert(!after.some((b) => b.title === 'كتاب التمرين'), 'كتاب التمرين فضل بعد التنظيف');
+    return `الكتب من Firestore (${after.length}) · كتاب جديد ظهر فورًا · كتاب الدارس الغريب فضل في الاختيارات · الخادم بيقرا والكتابة ممنوعة عليه`;
   });
 
   // ---------- ١٣) إرسال النتائج ----------

@@ -57,6 +57,17 @@ export async function listBooks(): Promise<BookOption[]> {
   return BASE_BOOKS.map((b) => ({ id: b.id, title: b.data.title }));
 }
 
+/**
+ * اختيارات الكتاب في محرر الدارس: الكتب اللي في Firestore، ولو الدارس له كتاب
+ * مش موجود فيها بيفضل ظاهر في الأول — عشان الحفظ ما يمسحش كتابه بالغلط.
+ */
+export function bookOptionsFor(current: string, titles: string[]): string[] {
+  const clean = titles.map((t) => t.trim()).filter(Boolean);
+  const cur = current.trim();
+  if (!cur || clean.includes(cur)) return clean;
+  return [cur, ...clean];
+}
+
 export async function listSchedulesForTerm(termId: string): Promise<ExamScheduleDoc[]> {
   const snap = await getDocs(query(collection(db, 'examSchedules'), where('termId', '==', termId)));
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ExamScheduleDoc, 'id'>) }));

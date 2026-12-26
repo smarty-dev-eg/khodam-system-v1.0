@@ -11,7 +11,7 @@ import {
   updateStudent,
 } from '../lib/data';
 import { previewStudentCode } from '../lib/codes';
-import { listBooks } from '../lib/examSchedule';
+import { bookOptionsFor, listBooks } from '../lib/examSchedule';
 import { withdrawAttemptsForStudent } from '../lib/attempts';
 import { useSettings } from '../lib/settings';
 import { summarizeAttendance } from '../lib/attendance';
@@ -464,11 +464,7 @@ export default function StudentEditor() {
               k="khodamBook"
               label="الكتاب الدراسي في إعداد الخدام"
               required
-              options={
-                !v('khodamBook') || bookOptions.includes(v('khodamBook'))
-                  ? bookOptions
-                  : [v('khodamBook'), ...bookOptions]
-              }
+              options={bookOptionsFor(v('khodamBook'), bookOptions)}
             />
             <div className="form-group">
               <label htmlFor="group">المجموعة</label>
