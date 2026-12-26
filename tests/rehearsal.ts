@@ -41,7 +41,7 @@ import { createCorrection, decideCorrection, executeCorrection, listCorrections 
 import { writeCourseworkMark } from '../src/lib/coursework';
 import { activeDelegationFor, createDelegation, createDuty, listDuties, revokeDelegation } from '../src/lib/duties';
 import { commitStudentImport, listImportRuns, previewStudents } from '../src/lib/imports';
-import { listMyNotifications } from '../src/lib/notifications';
+import { listMyNotifications, markAllRead, notifyUser } from '../src/lib/notifications';
 import { setViewer } from '../src/lib/scope';
 
 type Step = { n: number; name: string; ok: boolean; detail: string };
@@ -544,6 +544,23 @@ async function main() {
     const runs = await listImportRuns();
     assert(runs.length === 1, `تقارير الاستيراد ${runs.length}`);
     return `صفوف ٣ · دخل ${run.importedCount} · اتبعد ${run.excludedCount} · محتاج مراجعة ${run.reviewCount} · غير معتمد · تقرير ١`;
+  });
+
+  // ---------- ١٠.٩٥) مركز الإشعارات ----------
+  await step(10.95, 'مركز الإشعارات: تنبيه لمستخدم بعينه وتعليم الكل كمقروء', async () => {
+    await signIn('amin');
+    await notifyUser(
+      { toUserId: uids.servant, title: 'نوتة جديدة للمراجعة', body: 'فيه نوتة مستنية مراجعتك', kind: 'absence', link: '/app/review' },
+      { uid: uids.amin, name: 'مينا فايز' },
+    );
+    await signIn('servant');
+    const mine = await listMyNotifications(uids.servant, 'servant');
+    assert(mine.length >= 1, 'التنبيه ما وصلش');
+    assert(mine.some((n) => !n.read), 'التنبيه وصل مقروء');
+    await markAllRead(mine);
+    const after = await listMyNotifications(uids.servant, 'servant');
+    assert(after.every((n) => n.read), 'فيه تنبيه لسه غير مقروء');
+    return `${after.length} إشعار · كله بقى مقروء`;
   });
 
   // ---------- ١١) جدول الامتحانات ودرجة ----------

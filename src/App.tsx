@@ -32,6 +32,7 @@ import ApplicationDetail from './pages/ApplicationDetail';
 import CorrectionCenter from './pages/CorrectionCenter';
 import Duties from './pages/Duties';
 import ImportData from './pages/ImportData';
+import Notifications from './pages/Notifications';
 import MakeupExams from './pages/MakeupExams';
 import Graduation from './pages/Graduation';
 import { configError } from './lib/firebase';
@@ -107,6 +108,7 @@ export default function App() {
         <Route path="corrections" element={<CorrectionCenter />} />
         <Route path="duties" element={<Duties />} />
         <Route path="import" element={<ImportData />} />
+        <Route path="notifications" element={<Notifications />} />
         <Route path="makeup" element={<MakeupExams />} />
         <Route path="graduation" element={<Graduation />} />
       </Route>
