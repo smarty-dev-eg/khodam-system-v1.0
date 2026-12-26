@@ -2,9 +2,13 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth, can } from '../lib/auth';
 import { ROLE_LABELS, type Student } from '../lib/types';
-import { getStudent, listAllAttendance, listNotesForStudent, listSessions, listStudents } from '../lib/data';
+import { getStudent, listAllAttendance, listNotesForStudent, listSessions, listStudents, listServants } from '../lib/data';
 import { standingsFor, STANDING_CLASS, STANDING_LABEL, type Standing } from '../lib/absence';
 import { listPendingDrafts } from '../lib/examSchedule';
+import { listPendingResultDrafts } from '../lib/resultCycle';
+import { listSubmittedNotes } from '../lib/data';
+import { listCorrections } from '../lib/correctionRequests';
+import { dutyState, listDuties } from '../lib/duties';
 import { listPendingRequests } from '../lib/markRequests';
 import { listAllAttempts } from '../lib/attempts';
 import { useSettings } from '../lib/settings';
@@ -35,6 +39,11 @@ export default function Home() {
   const [pendingDrafts, setPendingDrafts] = useState(0);
   const [studentsWithoutAttempt, setStudentsWithoutAttempt] = useState(0);
   const [dashLoading, setDashLoading] = useState(true);
+  const [notesToReview, setNotesToReview] = useState(0);
+  const [openCorrections, setOpenCorrections] = useState(0);
+  const [pendingResults, setPendingResults] = useState(0);
+  const [myDuties, setMyDuties] = useState(0);
+  const [servantsCount, setServantsCount] = useState(0);
 
   useEffect(() => {
     if (profile?.role !== 'student' || !profile.linkedId) return;
@@ -61,8 +70,17 @@ export default function Home() {
       profile.role === 'priest' || profile.role === 'developer' || profile.role === 'amin'
         ? listPendingDrafts().catch(() => [])
         : Promise.resolve([]),
+      listSubmittedNotes().catch(() => []),
+      listCorrections().catch(() => []),
+      ['priest', 'developer', 'amin'].includes(profile.role)
+        ? listPendingResultDrafts().catch(() => [])
+        : Promise.resolve([]),
+      listDuties().catch(() => []),
+      ['priest', 'developer', 'amin'].includes(profile.role)
+        ? listServants().catch(() => [])
+        : Promise.resolve([]),
     ])
-      .then(([all, att, sessions, attempts, requests, drafts]) => {
+      .then(([all, att, sessions, attempts, requests, drafts, submittedNotes, corrections, resultDrafts, duties, servants]) => {
         if (!alive) return;
         // الخادم بيشوف دارسيه بس
         const mine =
@@ -84,6 +102,24 @@ export default function Home() {
         setPendingDrafts(drafts.length);
         const withAttempt = new Set(attempts.map((a) => a.studentId));
         setStudentsWithoutAttempt(mine.filter((s) => !withAttempt.has(s.id)).length);
+        const myIds = new Set(mine.map((s) => s.id));
+        setNotesToReview(
+          (submittedNotes as { studentId?: string }[]).filter((n) =>
+            profile.role === 'servant' ? myIds.has(String(n.studentId)) : true,
+          ).length,
+        );
+        setOpenCorrections(
+          (corrections as { state?: string; assigneeUid?: string }[]).filter(
+            (c) => c.state !== 'closed' && (profile.role === 'servant' ? c.assigneeUid === profile.uid : true),
+          ).length,
+        );
+        setPendingResults((resultDrafts as unknown[]).length);
+        setMyDuties(
+          (duties as { personUid?: string; state?: string; endDate?: string }[]).filter(
+            (d) => d.personUid === profile.uid && dutyState(d as never) === 'active',
+          ).length,
+        );
+        setServantsCount((servants as unknown[]).length);
       })
       .catch(() => undefined)
       .finally(() => alive && setDashLoading(false));
@@ -236,6 +272,35 @@ export default function Home() {
               </div>
               <div className="lbl">أقرب سبت ({sessionsCount} سبت مسجل)</div>
             </div>
+            <div className="stat-card">
+              <div className="num">{dashLoading ? '…' : notesToReview}</div>
+              <div className="lbl">
+                {profile.role === 'servant' ? 'نوتة مستنية مراجعتك' : 'نوتة مستنية الاعتماد'}
+              </div>
+            </div>
+            <div className="stat-card">
+              <div className="num">{dashLoading ? '…' : openCorrections}</div>
+              <div className="lbl">
+                {profile.role === 'servant' ? 'طلبات محتاجة إجراء منك' : 'طلبات تصحيح مفتوحة'}
+              </div>
+            </div>
+            {profile.role === 'servant' ? (
+              <div className="stat-card">
+                <div className="num">{dashLoading ? '…' : myDuties}</div>
+                <div className="lbl">تكليفات مسندة ليك</div>
+              </div>
+            ) : (
+              <>
+                <div className="stat-card">
+                  <div className="num">{dashLoading ? '…' : pendingResults}</div>
+                  <div className="lbl">نتائج مستنية الاعتماد</div>
+                </div>
+                <div className="stat-card">
+                  <div className="num">{dashLoading ? '…' : servantsCount}</div>
+                  <div className="lbl">الخدام المسجلين</div>
+                </div>
+              </>
+            )}
           </div>
 
           <div className="card">
