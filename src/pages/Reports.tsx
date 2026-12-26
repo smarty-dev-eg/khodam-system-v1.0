@@ -12,11 +12,14 @@ import {
   listTerms,
 } from '../lib/data';
 import {
+  countBy,
   currentMonth,
   noteMonths,
   notesOverview,
   recurringAbsence,
   servantDistribution,
+  servantNames,
+  STUDENT_STATUS_LABEL,
 } from '../lib/reports';
 import { dutyState, listDuties, type Duty } from '../lib/duties';
 import {
@@ -46,8 +49,14 @@ export default function Reports() {
   const churchName = serviceInfo(settings).name;
 
   const [tab, setTab] = useState<
-    'term' | 'student' | 'attendance' | 'notes' | 'staff' | 'admin' | 'archive'
+    'term' | 'student' | 'students' | 'attendance' | 'notes' | 'staff' | 'admin' | 'archive'
   >('term');
+  // تقرير الدارسين (§17.4): بيانات / حالات / دفعات / كتب / مجموعات
+  const [studentView, setStudentView] = useState<'data' | 'status' | 'batches' | 'books' | 'groups'>('data');
+  const [q, setQ] = useState('');
+  const [statusFilter, setStatusFilter] = useState('all');
+  const [groupFilter, setGroupFilter] = useState('all');
+  const [servantFilter, setServantFilter] = useState('all');
   const [terms, setTerms] = useState<Term[]>([]);
   const [termId, setTermId] = useState('');
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -186,6 +195,24 @@ export default function Reports() {
     [pool, notes, activeMonth],
   );
 
+  // فلتر تقرير الدارسين: الحالة والخادم والمجموعة والبحث بالاسم أو الكود
+  const studentPool = useMemo(() => {
+    const qq = q.trim().toLowerCase();
+    return students
+      .filter((s) => (batchId ? s.batchId === batchId : true))
+      .filter((s) => (bookId !== 'all' ? s.khodamBook === books.find((b) => b.id === bookId)?.title : true))
+      .filter((s) => (statusFilter === 'all' ? true : s.status === statusFilter))
+      .filter((s) => (groupFilter === 'all' ? true : (s.group ?? '') === groupFilter))
+      .filter((s) => (servantFilter === 'all' ? true : (s.servantIds ?? []).includes(servantFilter)))
+      .filter((s) => (qq ? `${s.name} ${s.code}`.toLowerCase().includes(qq) : true))
+      .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+  }, [students, batchId, bookId, books, statusFilter, groupFilter, servantFilter, q]);
+
+  const groupOptions = useMemo(
+    () => [...new Set(students.map((s) => (s.group ?? '').trim()).filter(Boolean))].sort(),
+    [students],
+  );
+
   const distribution = useMemo(
     () => servantDistribution({ students, servants: staffRows }),
     [students, staffRows],
@@ -224,6 +251,37 @@ export default function Reports() {
     URL.revokeObjectURL(url);
   };
 
+  /** تصدير تقرير الدارسين (§17.4: التصدير حسب صلاحية المستخدم — الشاشة نفسها للطاقم). */
+  const exportStudentsCsv = (
+    pool: Student[],
+    batchRows: Batch[],
+    servants: { uid: string; name: string }[],
+  ) => {
+    const header = ['الدارس', 'الكود', 'الحالة', 'الدفعة', 'الكتاب', 'المجموعة', 'الخادم', 'الهاتف'];
+    const lines = pool.map((s) => [
+      s.name,
+      s.code,
+      STUDENT_STATUS_LABEL[s.status] ?? s.status,
+      batchRows.find((b) => b.id === s.batchId)?.name ?? '',
+      s.khodamBook ?? '',
+      s.group ?? '',
+      servantNames(s, servants),
+      s.phone ?? '',
+    ]);
+    const csv = [header, ...lines]
+      .map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
+      .join('\r\n');
+    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = 'تقرير-الدارسين.csv';
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  };
+
   const termName = terms.find((t) => t.id === termId)?.name ?? '—';
 
   return (
@@ -242,6 +300,15 @@ export default function Reports() {
               تصدير CSV
             </button>
           )}
+          {tab === 'students' && studentView === 'data' && (
+            <button
+              className="btn btn-primary"
+              onClick={() => exportStudentsCsv(studentPool, batches, staffRows)}
+              disabled={!studentPool.length}
+            >
+              تصدير CSV
+            </button>
+          )}
         </div>
       </div>
 
@@ -252,6 +319,9 @@ export default function Reports() {
           </button>
           <button className={tab === 'student' ? 'active' : ''} onClick={() => setTab('student')}>
             كشف دارس
+          </button>
+          <button className={tab === 'students' ? 'active' : ''} onClick={() => setTab('students')}>
+            الدارسين
           </button>
           <button className={tab === 'attendance' ? 'active' : ''} onClick={() => setTab('attendance')}>
             الحضور والغياب
@@ -271,7 +341,7 @@ export default function Reports() {
         </div>
       )}
 
-      {!isStudent && (tab === 'term' || tab === 'student') && (
+      {!isStudent && (tab === 'term' || tab === 'student' || tab === 'students') && (
         <div className="toolbar print-actions">
           <div className="toolbar-filters">
             <select className="filter-select" value={termId} onChange={(e) => setTermId(e.target.value)} aria-label="الترم">
@@ -483,6 +553,155 @@ export default function Reports() {
           )}
         </>
       )}
+      {!loading && tab === 'students' && (
+        <>
+          <div className="toolbar print-actions">
+            <div className="toolbar-filters">
+              <input
+                className="filter-select"
+                type="search"
+                placeholder="بحث بالاسم أو الكود"
+                value={q}
+                onChange={(e) => setQ(e.target.value)}
+                aria-label="بحث"
+              />
+              <select
+                className="filter-select"
+                value={statusFilter}
+                onChange={(e) => setStatusFilter(e.target.value)}
+                aria-label="الحالة"
+              >
+                <option value="all">كل الحالات</option>
+                {Object.entries(STUDENT_STATUS_LABEL).map(([k, v]) => (
+                  <option key={k} value={k}>{v}</option>
+                ))}
+              </select>
+              <select
+                className="filter-select"
+                value={groupFilter}
+                onChange={(e) => setGroupFilter(e.target.value)}
+                aria-label="المجموعة"
+              >
+                <option value="all">كل المجموعات</option>
+                {groupOptions.map((g) => (
+                  <option key={g} value={g}>{g}</option>
+                ))}
+              </select>
+              <select
+                className="filter-select"
+                value={servantFilter}
+                onChange={(e) => setServantFilter(e.target.value)}
+                aria-label="الخادم"
+              >
+                <option value="all">كل الخدام</option>
+                {staffRows.map((x) => (
+                  <option key={x.uid} value={x.uid}>{x.name}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+
+          <div className="tabs print-actions" style={{ marginBottom: 12 }}>
+            {([
+              ['data', 'بيانات الدارسين'],
+              ['status', 'الحالات'],
+              ['batches', 'الدفعات'],
+              ['books', 'الكتب'],
+              ['groups', 'المجموعات'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                className={studentView === key ? 'active' : ''}
+                onClick={() => setStudentView(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="card print-area">
+            <div className="print-head">
+              <div className="print-church">{churchName}</div>
+              <div className="print-title">تقرير الدارسين — {studentPool.length} دارس</div>
+            </div>
+            <div className="card-title">
+              <Icon name="users" /> الدارسين — {studentPool.length}
+            </div>
+            <div className="gold-line" />
+            <p className="card-note">
+              الفلتر على الدفعة والكتاب من فوق، والحالة والخادم والمجموعة من الشريط ده. الأرقام كلها
+              من ملفات الدارسين زي ما هي.
+            </p>
+
+            {studentView === 'data' && (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>الدارس</th><th>الكود</th><th>الحالة</th><th>الدفعة</th>
+                      <th>الكتاب</th><th>المجموعة</th><th>الخادم</th><th>الهاتف</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {studentPool.map((s) => (
+                      <tr key={s.id}>
+                        <td data-label="الدارس">{s.name}</td>
+                        <td data-label="الكود" className="cw-code">{s.code}</td>
+                        <td data-label="الحالة">{STUDENT_STATUS_LABEL[s.status] ?? s.status}</td>
+                        <td data-label="الدفعة">{batches.find((b) => b.id === s.batchId)?.name ?? '—'}</td>
+                        <td data-label="الكتاب">{s.khodamBook || '—'}</td>
+                        <td data-label="المجموعة">{s.group || '—'}</td>
+                        <td data-label="الخادم">{servantNames(s, staffRows)}</td>
+                        <td data-label="الهاتف" dir="ltr">{s.phone || '—'}</td>
+                      </tr>
+                    ))}
+                    {!studentPool.length && <tr><td colSpan={8}>مفيش دارسين مطابقين للفلتر.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {studentView !== 'data' && (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>{studentView === 'status' ? 'الحالة' : studentView === 'batches' ? 'الدفعة' : studentView === 'books' ? 'الكتاب' : 'المجموعة'}</th>
+                      <th>عدد الدارسين</th>
+                      <th>النسبة</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {(studentView === 'status'
+                      ? countBy(studentPool, (s) => STUDENT_STATUS_LABEL[s.status] ?? s.status)
+                      : studentView === 'batches'
+                        ? countBy(studentPool, (s) => batches.find((b) => b.id === s.batchId)?.name)
+                        : studentView === 'books'
+                          ? countBy(studentPool, (s) => s.khodamBook)
+                          : countBy(studentPool, (s) => s.group)
+                    ).map((row) => (
+                      <tr key={row.label}>
+                        <td data-label="التجميع">{row.label}</td>
+                        <td data-label="عدد الدارسين">{row.count}</td>
+                        <td data-label="النسبة">
+                          {studentPool.length ? `${Math.round((row.count / studentPool.length) * 100)}٪` : '—'}
+                        </td>
+                      </tr>
+                    ))}
+                    {!studentPool.length && <tr><td colSpan={3}>مفيش دارسين مطابقين للفلتر.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="print-sign">
+              <span>التاريخ: {new Date().toLocaleDateString('ar-EG')}</span>
+              <span>أعدّه: {profile?.name || profile?.email || '—'}</span>
+            </div>
+          </div>
+        </>
+      )}
+
       {!loading && tab === 'attendance' && (
         <div className="card print-area">
           <div className="print-head">

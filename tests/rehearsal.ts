@@ -23,7 +23,7 @@ import {
 } from '../src/lib/data';
 import { loadSettings, type Settings } from '../src/lib/settings';
 import { DEFAULT_GRADE_BANDS, DEFAULT_GRADE_SETTINGS, gradeFor, rankWithin, validateGradeBands } from '../src/lib/grades';
-import { notesOverview, recurringAbsence, servantDistribution } from '../src/lib/reports';
+import { notesOverview, recurringAbsence, servantDistribution, STUDENT_STATUS_LABEL } from '../src/lib/reports';
 import {
   archivedStudents,
   archiveTotals,
@@ -31,6 +31,7 @@ import {
   matchesQuery,
   setBatchArchived,
 } from '../src/lib/archive';
+import { countBy, servantNames } from '../src/lib/reports';
 import { BASE_BOOKS, BASE_SETTINGS } from '../src/lib/setupData';
 import { saveCourseworkScore } from '../src/lib/coursework';
 import { maybeRaiseAbsenceAlert, standingFor } from '../src/lib/absence';
@@ -859,6 +860,31 @@ async function main() {
     snap = await getDoc(doc(db, 'batches', 'batch-current'));
     assert(snap.data()?.archived === false, 'الإرجاع ماتكتبش');
     return `أرشيف ${totals.students} ملف · أرشفة الدفعة اتكتبت والأب بس · الخادم اترفض · الإرجاع رجّعها والدارسين زي ما هم`;
+  });
+
+  await step(12.9, 'تقرير الدارسين §17.4: التجميع بالحالة والدفعة والكتاب والمجموعة', async () => {
+    const fake = [
+      { id: 's1', name: 'أ', code: 'K1', status: 'active', batchId: 'b1', khodamBook: 'الكتاب الأول', group: 'أ', servantIds: ['u1'] },
+      { id: 's2', name: 'ب', code: 'K2', status: 'active', batchId: 'b1', khodamBook: 'الكتاب الأول', group: 'أ', servantIds: ['u1', 'u2'] },
+      { id: 's3', name: 'ج', code: 'K3', status: 'graduated', batchId: 'b1', khodamBook: 'الكتاب التاني', group: 'ب', servantIds: [] },
+      { id: 's4', name: 'د', code: 'K4', status: 'active', batchId: 'b2', group: '' },
+    ] as never[];
+    const byStatus = countBy(fake, (s) => STUDENT_STATUS_LABEL[s.status] ?? s.status);
+    assert(byStatus[0].label === 'منتظم' && byStatus[0].count === 3, 'تجميع الحالة غلط');
+    const byBook = countBy(fake, (s) => s.khodamBook);
+    assert(byBook.find((r) => r.label === 'غير محدد')?.count === 1, 'الكتاب الناقص مش متجمع');
+    const byGroup = countBy(fake, (s) => s.group);
+    assert(byGroup.find((r) => r.label === 'غير محدد')?.count === 1, 'المجموعة الناقصة مش متجمعة');
+    assert(byGroup.find((r) => r.label === 'أ')?.count === 2, 'تجميع المجموعة غلط');
+    const byBatch = countBy(fake, (s) => s.batchId);
+    assert(byBatch.find((r) => r.label === 'b1')?.count === 3, 'تجميع الدفعة غلط');
+    const names = servantNames(fake[1], [
+      { uid: 'u1', name: 'خادم ١' },
+      { uid: 'u2', name: 'خادم ٢' },
+    ]);
+    assert(names === 'خادم ١ · خادم ٢', `أسماء الخدام ${names}`);
+    assert(servantNames(fake[2], []) === '—', 'اللي مالوش خادم المفروض شرطة');
+    return `حالات ${byStatus.map((r) => `${r.label} ${r.count}`).join(' · ')} · كتب ${byBook.length} · مجموعات ${byGroup.length} · دفعات ${byBatch.length}`;
   });
 
   // ---------- ١٣) إرسال النتائج ----------

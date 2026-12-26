@@ -169,3 +169,43 @@ export function servantDistribution(input: {
     .map((s) => ({ id: s.id, name: s.name }));
   return { rows, unassigned };
 }
+
+// ---------- مجموعة تقارير الدارسين (§17.4) ----------
+
+export const STUDENT_STATUS_LABEL: Record<string, string> = {
+  active: 'منتظم',
+  listener: 'مستمع',
+  postponed: 'مؤجل',
+  interrupted: 'منقطع',
+  withdrawn: 'منسحب',
+  graduated: 'خريج',
+};
+
+export interface GroupCount {
+  label: string;
+  count: number;
+}
+
+/** عدّ حسب حقل، والناقص بيتجمع تحت «غير محدد» بدل ما يختفي. */
+export function countBy(
+  students: Student[],
+  pick: (s: Student) => string | undefined,
+  emptyLabel = 'غير محدد',
+): GroupCount[] {
+  const map = new Map<string, number>();
+  for (const s of students) {
+    const raw = pick(s);
+    const label = raw && raw.trim() ? raw : emptyLabel;
+    map.set(label, (map.get(label) ?? 0) + 1);
+  }
+  return [...map.entries()]
+    .map(([label, count]) => ({ label, count }))
+    .sort((a, b) => b.count - a.count || a.label.localeCompare(b.label, 'ar'));
+}
+
+/** أسماء الخدام المسندين لدارس (للعرض في تقرير البيانات). */
+export function servantNames(student: Student, servants: { uid: string; name: string }[]): string {
+  const ids = student.servantIds ?? [];
+  if (!ids.length) return '—';
+  return ids.map((id) => servants.find((x) => x.uid === id)?.name ?? id).join(' · ');
+}
