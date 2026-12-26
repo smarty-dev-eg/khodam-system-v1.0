@@ -32,6 +32,7 @@ import {
   setBatchArchived,
 } from '../src/lib/archive';
 import { countBy, servantNames } from '../src/lib/reports';
+import { toCsv } from '../src/lib/csv';
 import { bookOptionsFor, listBooks } from '../src/lib/examSchedule';
 import { listNotesForStudent } from '../src/lib/data';
 import { listCourseworkForStudent } from '../src/lib/coursework';
@@ -1017,6 +1018,18 @@ async function main() {
     assert(wroteOtherNote, 'الدارس قدر يكتب نوتة دارس تاني');
 
     return `الدخول بدارس ${mine.code} · نوتة ${notes.length} وحضور ${att.length} ودرجات ${marks.length} (كلها له هو) · حصص ${sessions.length} · الكتب ${books.length} · ملف ودرجات ونوتة غيره مرفوضة · كتابة درجته ونوتة غيره مرفوضة`;
+  });
+
+  await step(12.99, 'تصدير CSV: الأعمدة والتنصيص والنصوص اللي فيها فاصلة', async () => {
+    const csv = toCsv(['الدارس', 'ملاحظة'], [['كيرلس', 'غياب, متأخر'], ['منسحب', '']]);
+    const lines = csv.split('\r\n');
+    assert(lines.length === 3, `عدد السطور ${lines.length} مش ٣`);
+    assert(lines[0] === '"الدارس","ملاحظة"', 'رأس الملف غلط');
+    assert(lines[1] === '"كيرلس","غياب, متأخر"', 'الفاصلة جوه النص كسرت العمود');
+    assert(lines[2] === '"منسحب",""', 'الخانة الفاضية مش متنضفة');
+    const quoted = toCsv(['x'], [['قال "تمام"']]);
+    assert(quoted.includes('""تمام""'), 'علامات التنصيص مش مهروبة');
+    return 'رأس + فاصلة جوه نص + تنصيص مهروب + خانة فاضية';
   });
 
   // ---------- ١٣) إرسال النتائج ----------

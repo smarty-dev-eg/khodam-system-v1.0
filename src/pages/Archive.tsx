@@ -28,6 +28,7 @@ import {
   setBatchArchived,
 } from '../lib/archive';
 import { useToast } from '../components/Toast';
+import { downloadCsv } from '../lib/csv';
 import Icon from '../components/Icon';
 import type { Batch, Student } from '../lib/types';
 
@@ -157,26 +158,93 @@ export default function Archive() {
     }
   };
 
+  /** تصدير القسم المفتوح — نفس أعمدة الجدول اللي على الشاشة. */
   const exportCsv = () => {
-    const header = ['الدارس', 'الكود', 'الحالة', 'الدفعة'];
-    const lines = files.map((s) => [
-      s.name,
-      s.code,
-      ARCHIVE_STATUS_LABEL[s.status] ?? s.status,
-      batches.find((b) => b.id === s.batchId)?.name ?? '',
-    ]);
-    const csv = [header, ...lines]
-      .map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
-      .join('\r\n');
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'أرشيف-الدارسين.csv';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    const batchName = (id?: string) => batches.find((b) => b.id === id)?.name ?? '';
+    if (tab === 'files') {
+      downloadCsv(
+        'أرشيف-الدارسين.csv',
+        ['الدارس', 'الكود', 'الحالة', 'الدفعة'],
+        files.map((s) => [s.name, s.code, ARCHIVE_STATUS_LABEL[s.status] ?? s.status, batchName(s.batchId)]),
+      );
+      return;
+    }
+    if (tab === 'batches') {
+      downloadCsv(
+        'أرشيف-الدفعات.csv',
+        ['الدفعة', 'الدارسين', 'منتظم', 'خريج', 'خارج الخدمة', 'الحالة'],
+        batchRows.map((r) => [r.name, r.total, r.active, r.graduated, r.out, r.archived ? 'مؤرشفة' : 'مفتوحة']),
+      );
+      return;
+    }
+    if (tab === 'attempts') {
+      downloadCsv(
+        'محاولات-الدراسة.csv',
+        ['الدارس', 'المحاولة', 'الترم', 'الكتاب', 'الحالة'],
+        attemptRows.map((a) => [
+          a.studentName || students.find((x) => x.id === a.studentId)?.name || '',
+          a.sequence,
+          a.termId,
+          a.bookTitle ?? a.bookId,
+          ATTEMPT_STATUS_LABEL[a.status] ?? a.status,
+        ]),
+      );
+      return;
+    }
+    if (tab === 'leaves') {
+      downloadCsv(
+        'قرارات-التأجيل.csv',
+        ['الدارس', 'النوع', 'السبب', 'من', 'إلى', 'القرار', 'صاحب القرار'],
+        leaveRows.map((l) => [
+          l.studentName,
+          LEAVE_KIND_LABEL[l.kind],
+          l.reason,
+          l.startDate ?? '',
+          l.endDate ?? '',
+          LEAVE_DECISION_LABEL[l.decision],
+          l.decidedByName ?? '',
+        ]),
+      );
+      return;
+    }
+    if (tab === 'corrections') {
+      downloadCsv(
+        'طلبات-التصحيح.csv',
+        ['الطلب', 'النوع', 'الدارس', 'مقدم الطلب', 'الحالة'],
+        correctionRows.map((c) => [
+          c.target,
+          CORRECTION_TYPE_LABEL[c.type] ?? c.type,
+          c.studentName ?? '',
+          c.requesterName,
+          CORRECTION_STATE_LABEL[c.state] ?? c.state,
+        ]),
+      );
+      return;
+    }
+    downloadCsv(
+      'التكليفات-والتفويضات.csv',
+      ['النوع', 'الشخص', 'من', 'النطاق', 'من تاريخ', 'إلى تاريخ', 'الحالة'],
+      [
+        ...dutyRows.map((d) => [
+          'تكليف',
+          d.personName,
+          d.issuedByName,
+          d.scopeLabel,
+          d.startDate,
+          d.endDate,
+          dutyState(d) === 'active' ? 'سارية' : d.state === 'ended' ? 'منتهية' : d.state,
+        ]),
+        ...delegationRows.map((d) => [
+          'تفويض',
+          d.delegateName,
+          d.grantorName,
+          d.scopeLabel,
+          d.startDate,
+          d.endDate,
+          d.state === 'active' ? 'سارية' : d.state === 'revoked' ? 'ملغاة' : 'منتهية',
+        ]),
+      ],
+    );
   };
 
   return (
@@ -190,11 +258,9 @@ export default function Archive() {
           <button className="btn btn-outline" onClick={() => window.print()}>
             <Icon name="folder" size={16} /> طباعة
           </button>
-          {tab === 'files' && (
-            <button className="btn btn-primary" onClick={exportCsv} disabled={!files.length}>
-              تصدير CSV
-            </button>
-          )}
+          <button className="btn btn-primary" onClick={exportCsv}>
+            تصدير CSV
+          </button>
         </div>
       </div>
 

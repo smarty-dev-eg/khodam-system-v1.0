@@ -37,6 +37,7 @@ import { computeCoursework, listCourseworkForTerm, type CourseworkScore } from '
 import { computeExamSummary, listExamResultsForTerm, resolveExamSettings, type ExamResult } from '../lib/exams';
 import { evaluateTerm, type StudentTermState } from '../lib/eligibility';
 import Icon from '../components/Icon';
+import { downloadCsv } from '../lib/csv';
 import type { AttendanceRecord, Batch, SpiritualNote, Student, Term } from '../lib/types';
 
 /**
@@ -229,57 +230,103 @@ export default function Reports() {
   }, [exam, examResults, selected]);
 
   const exportCsv = () => {
-    const header = ['الدارس', 'الكود', 'الحضور %', 'أعمال السنة %', 'الامتحان %', 'الأهلية', 'النتيجة'];
-    const lines = states.map((s) => [
-      s.student.name,
-      s.student.code,
-      s.attendancePercent,
-      s.courseworkTotal ?? '',
-      s.examPercent ?? '',
-      s.eligible ? 'مؤهل' : 'غير مؤهل',
-      s.result === 'pass' ? 'ناجح' : s.result === 'fail' ? 'راسب' : 'لسه',
-    ]);
-    const csv = [header, ...lines].map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(',')).join('\r\n');
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `تقرير-الترم-${termId}.csv`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    downloadCsv(
+      `تقرير-الترم-${termId}.csv`,
+      ['الدارس', 'الكود', 'الحضور %', 'أعمال السنة %', 'الامتحان %', 'الأهلية', 'النتيجة'],
+      states.map((s) => [
+        s.student.name,
+        s.student.code,
+        s.attendancePercent,
+        s.courseworkTotal ?? '',
+        s.examPercent ?? '',
+        s.eligible ? 'مؤهل' : 'غير مؤهل',
+        s.result === 'pass' ? 'ناجح' : s.result === 'fail' ? 'راسب' : 'لسه',
+      ]),
+    );
   };
 
-  /** تصدير تقرير الدارسين (§17.4: التصدير حسب صلاحية المستخدم — الشاشة نفسها للطاقم). */
+  /** تصدير تقرير الدارسين (§17.4). */
   const exportStudentsCsv = (
     pool: Student[],
     batchRows: Batch[],
     servants: { uid: string; name: string }[],
   ) => {
-    const header = ['الدارس', 'الكود', 'الحالة', 'الدفعة', 'الكتاب', 'المجموعة', 'الخادم', 'الهاتف'];
-    const lines = pool.map((s) => [
-      s.name,
-      s.code,
-      STUDENT_STATUS_LABEL[s.status] ?? s.status,
-      batchRows.find((b) => b.id === s.batchId)?.name ?? '',
-      s.khodamBook ?? '',
-      s.group ?? '',
-      servantNames(s, servants),
-      s.phone ?? '',
-    ]);
-    const csv = [header, ...lines]
-      .map((row) => row.map((c) => `"${String(c).replace(/"/g, '""')}"`).join(','))
-      .join('\r\n');
-    const blob = new Blob(['\uFEFF' + csv], { type: 'text/csv;charset=utf-8' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = 'تقرير-الدارسين.csv';
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    downloadCsv(
+      'تقرير-الدارسين.csv',
+      ['الدارس', 'الكود', 'الحالة', 'الدفعة', 'الكتاب', 'المجموعة', 'الخادم', 'الهاتف'],
+      pool.map((s) => [
+        s.name,
+        s.code,
+        STUDENT_STATUS_LABEL[s.status] ?? s.status,
+        batchRows.find((b) => b.id === s.batchId)?.name ?? '',
+        s.khodamBook ?? '',
+        s.group ?? '',
+        servantNames(s, servants),
+        s.phone ?? '',
+      ]),
+    );
+  };
+
+  /** تصدير الغياب المتكرر. */
+  const exportAbsenceCsv = () => {
+    downloadCsv(
+      `الغياب-المتكرر-${termId}.csv`,
+      ['الدارس', 'الكود', 'غياب (وحدات)', 'غياب متواصل', 'الحضور %', 'الموقف'],
+      absenceRows.map((r) => [
+        r.name,
+        r.code,
+        r.absentUnits,
+        r.consecutive,
+        r.attendancePercent,
+        r.status === 'over' ? 'عدّى الحد' : 'قرب من الحد',
+      ]),
+    );
+  };
+
+  /** تصدير تقرير النوتة للشهر المختار. */
+  const exportNotesCsv = () => {
+    downloadCsv(
+      `النوتة-${activeMonth}.csv`,
+      ['الدارس', 'الكود', 'نوتة الشهر', 'معتمد', 'مستني مراجعة', 'التراكمي', 'آخر نوتة', 'الموقف'],
+      notesReport.rows.map((r) => [
+        r.name,
+        r.code,
+        r.monthCount,
+        r.approvedCount,
+        r.pendingCount,
+        r.cumulative,
+        r.lastDate ?? '',
+        r.missing ? 'ناقص' : r.pendingCount > 0 ? 'مستني مراجعة' : 'معتمد',
+      ]),
+    );
+  };
+
+  /** تصدير توزيع الخدام. */
+  const exportStaffCsv = () => {
+    downloadCsv(
+      'الخدام-والتوزيعات.csv',
+      ['الخادم', 'الإيميل', 'الدارسين المسندين', 'تكليفات سارية'],
+      staffRows.map((x) => [
+        x.name,
+        x.email,
+        students.filter((st) => (st.servantIds ?? []).includes(x.uid)).length,
+        dutyRows.filter((d) => d.personUid === x.uid && dutyState(d) === 'active').length,
+      ]),
+    );
+  };
+
+  /** تصدير ملخص الإدارة والطلبات. */
+  const exportAdminCsv = () => {
+    downloadCsv(
+      'الادارة-والطلبات.csv',
+      ['البند', 'العدد'],
+      [
+        ['طلبات تعديل درجات مستنية', pendingMarks],
+        ['جداول امتحانات مستنية اعتماد', pendingSchedules],
+        ['نتائج ترم مستنية اعتماد', pendingResults],
+        ['طلبات تصحيح مفتوحة', corrections.filter((c) => c.state !== 'closed').length],
+      ],
+    );
   };
 
   const termName = terms.find((t) => t.id === termId)?.name ?? '—';
@@ -297,6 +344,26 @@ export default function Reports() {
           </button>
           {tab === 'term' && (
             <button className="btn btn-primary" onClick={exportCsv} disabled={states.length === 0}>
+              تصدير CSV
+            </button>
+          )}
+          {tab === 'attendance' && (
+            <button className="btn btn-primary" onClick={exportAbsenceCsv} disabled={!absenceRows.length}>
+              تصدير CSV
+            </button>
+          )}
+          {tab === 'notes' && (
+            <button className="btn btn-primary" onClick={exportNotesCsv} disabled={!notesReport.rows.length}>
+              تصدير CSV
+            </button>
+          )}
+          {tab === 'staff' && (
+            <button className="btn btn-primary" onClick={exportStaffCsv} disabled={!staffRows.length}>
+              تصدير CSV
+            </button>
+          )}
+          {tab === 'admin' && (
+            <button className="btn btn-primary" onClick={exportAdminCsv}>
               تصدير CSV
             </button>
           )}
