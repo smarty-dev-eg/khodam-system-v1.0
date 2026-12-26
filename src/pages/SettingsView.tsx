@@ -12,6 +12,7 @@ import {
   type PolicyVersion,
 } from '../lib/policies';
 import { primeServiceInfo, SERVICE_FALLBACK, serviceInfo } from '../lib/service';
+import { DEFAULT_GRADE_SETTINGS, validateGradeBands, type GradeSettings } from '../lib/grades';
 import { resolveExamSettings } from '../lib/exams';
 import { useToast } from '../components/Toast';
 import { Link } from 'react-router-dom';
@@ -94,6 +95,8 @@ export default function SettingsView() {
     // الإعدادات المحفوظة قبل ما قسم الامتحانات يتولد بترجع للقايمة الافتراضية
     clone.exams = resolveExamSettings(settings);
     clone.service = serviceInfo(settings);
+    // شرائح التقدير: القيم المبدئية لحد ما اللائحة تحدد الحدود
+    clone.grades = { ...DEFAULT_GRADE_SETTINGS, ...(settings.grades ?? {}) };
     // نفس اللي بيظهر في الصفحة التعريفية: القيم المزروعة لحد ما تتحفظ من هنا
     clone.publicPage = { ...(BASE_SETTINGS.publicPage ?? {}), ...(settings.publicPage ?? {}) } as PublicPage;
     setDraft(clone);
@@ -194,6 +197,8 @@ export default function SettingsView() {
   if (!(Number(draft.exams?.passPercent) > 0 && Number(draft.exams?.passPercent) <= 100)) {
     problems.push('نسبة النجاح لازم تكون بين ١ و١٠٠٪.');
   }
+  const gradeProblem = validateGradeBands(draft.grades?.bands ?? []);
+  if (gradeProblem) problems.push(gradeProblem);
   if (!(draft.thresholds.attendancePercent >= 0 && draft.thresholds.attendancePercent <= 100)) {
     problems.push('حد الحضور لازم يكون بين ٠ و١٠٠٪.');
   }
@@ -954,6 +959,137 @@ export default function SettingsView() {
           }
         >
           <Icon name="plus" size={16} /> إضافة مادة
+        </button>
+      </div>
+
+      <div className="card">
+        <div className="card-title">
+          <Icon name="clipboard" />
+          التقديرات والترتيب
+        </div>
+        <div className="gold-line" />
+        <p className="card-note">
+          التقدير بيتحدد من النسبة المعتمدة في النتيجة. الحدود دي مبدئية ومش من اللائحة — ظبطها على
+          حدود اللائحة، والشرائح لازم تكون من الأعلى للأقل. الترتيب بيتعرض رقم داخل الدفعة.
+        </p>
+        {draft.grades?.provisional && (
+          <div className="warning-msg" style={{ marginBottom: 12 }}>
+            الحدود الحالية مبدئية، وده مكتوب في شاشة النتيجة لحد ما تتأكد من اللائحة.
+          </div>
+        )}
+        <div className="table-wrap">
+          <table className="set-table">
+            <thead>
+              <tr>
+                <th>التقدير</th>
+                <th>من نسبة %</th>
+                <th> </th>
+              </tr>
+            </thead>
+            <tbody>
+              {(draft.grades?.bands ?? []).map((band, i) => (
+                <tr key={band.key}>
+                  <td data-label="التقدير">
+                    <input
+                      type="text"
+                      value={band.label}
+                      onChange={(e) =>
+                        patch((d) => {
+                          const g: GradeSettings = d.grades ?? structuredClone(DEFAULT_GRADE_SETTINGS);
+                          g.bands[i].label = e.target.value;
+                          d.grades = g;
+                        })
+                      }
+                    />
+                  </td>
+                  <td data-label="من نسبة %">
+                    <input
+                      className="quick-eval-input"
+                      type="number"
+                      min={0}
+                      max={100}
+                      value={band.minPercent}
+                      onChange={(e) =>
+                        patch((d) => {
+                          const g: GradeSettings = d.grades ?? structuredClone(DEFAULT_GRADE_SETTINGS);
+                          g.bands[i].minPercent = Number(e.target.value);
+                          d.grades = g;
+                        })
+                      }
+                    />
+                  </td>
+                  <td data-label="حذف">
+                    <button
+                      className="btn-icon"
+                      title="حذف الشريحة"
+                      aria-label={`حذف ${band.label}`}
+                      onClick={() =>
+                        patch((d) => {
+                          const g: GradeSettings = d.grades ?? structuredClone(DEFAULT_GRADE_SETTINGS);
+                          g.bands = g.bands.filter((x) => x.key !== band.key);
+                          d.grades = g;
+                        })
+                      }
+                    >
+                      <Icon name="cross" size={16} />
+                    </button>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <div className="form-grid" style={{ marginTop: 12 }}>
+          <div className="form-group">
+            <label>إظهار الترتيب</label>
+            <label className="subject-checkbox">
+              <input
+                type="checkbox"
+                checked={Boolean(draft.grades?.showRank)}
+                onChange={(e) =>
+                  patch((d) => {
+                    const g: GradeSettings = d.grades ?? structuredClone(DEFAULT_GRADE_SETTINGS);
+                    g.showRank = e.target.checked;
+                    d.grades = g;
+                  })
+                }
+              />
+              <span>الترتيب بيتعرض في النتيجة</span>
+            </label>
+          </div>
+          <div className="form-group">
+            <label>حالة الحدود</label>
+            <label className="subject-checkbox">
+              <input
+                type="checkbox"
+                checked={Boolean(draft.grades?.provisional)}
+                onChange={(e) =>
+                  patch((d) => {
+                    const g: GradeSettings = d.grades ?? structuredClone(DEFAULT_GRADE_SETTINGS);
+                    g.provisional = e.target.checked;
+                    d.grades = g;
+                  })
+                }
+              />
+              <span>مبدئية (بتظهر ملحوظة في النتيجة)</span>
+            </label>
+          </div>
+        </div>
+        <button
+          className="btn btn-outline"
+          style={{ marginTop: 12 }}
+          onClick={() =>
+            patch((d) => {
+              const g: GradeSettings = d.grades ?? structuredClone(DEFAULT_GRADE_SETTINGS);
+              g.bands = [
+                ...g.bands,
+                { key: `grade-${Date.now()}`, label: 'تقدير جديد', minPercent: 0 },
+              ];
+              d.grades = g;
+            })
+          }
+        >
+          <Icon name="plus" size={16} /> إضافة تقدير
         </button>
       </div>
 

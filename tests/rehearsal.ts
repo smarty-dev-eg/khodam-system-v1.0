@@ -22,6 +22,7 @@ import {
   listSubmittedNotes,
 } from '../src/lib/data';
 import { loadSettings, type Settings } from '../src/lib/settings';
+import { DEFAULT_GRADE_BANDS, DEFAULT_GRADE_SETTINGS, gradeFor, rankWithin, validateGradeBands } from '../src/lib/grades';
 import { BASE_BOOKS, BASE_SETTINGS } from '../src/lib/setupData';
 import { saveCourseworkScore } from '../src/lib/coursework';
 import { maybeRaiseAbsenceAlert, standingFor } from '../src/lib/absence';
@@ -684,6 +685,44 @@ async function main() {
     return rowsForSubmit
       .map((r) => `${r.student.name}: حضور ${r.attendancePercent}٪ · امتحان ${r.examPercent ?? '—'} · ${r.result}`)
       .join(' | ');
+  });
+
+  await step(12.5, 'التقديرات والترتيب: شرائح الإعدادات + رقم الترتيب', async () => {
+    const g = DEFAULT_GRADE_SETTINGS;
+    assert(gradeFor(91, g)?.label === 'ممتاز', '٩١٪ مش ممتاز');
+    assert(gradeFor(80, g)?.label === 'جيد جدًا', '٨٠٪ مش جيد جدًا');
+    assert(gradeFor(70, g)?.label === 'جيد', '٧٠٪ مش جيد');
+    assert(gradeFor(55, g)?.label === 'مقبول', '٥٥٪ مش مقبول');
+    assert(gradeFor(40, g)?.label === 'راسب', '٤٠٪ مش راسب');
+    assert(gradeFor(null, g) === null, 'اللي تحت الحساب المفروض مالوش تقدير');
+    // شرائح غلط لازم تترفض برسالة عربية واضحة
+    const bad = validateGradeBands([
+      { key: 'a', label: 'ممتاز', minPercent: 70 },
+      { key: 'b', label: 'جيد', minPercent: 80 },
+    ]);
+    assert(Boolean(bad), 'الشرائح المقلوبة اتقبلت');
+    assert(validateGradeBands(DEFAULT_GRADE_BANDS) === null, 'الشرائح الافتراضية مرفوضة');
+    const dup = validateGradeBands([
+      { key: 'a', label: 'ممتاز', minPercent: 80 },
+      { key: 'b', label: 'جيد', minPercent: 80 },
+    ]);
+    assert(Boolean(dup), 'نسبتين متكررين اتقبلوا');
+    // الترتيب: الأعلى رقم ١، واللي تحت الحساب مالوش ترتيب
+    const rows = [
+      { studentId: 's1', percent: 70 },
+      { studentId: 's2', percent: 91 },
+      { studentId: 's3', percent: 70 },
+      { studentId: 's4', percent: null },
+    ];
+    assert(rankWithin(rows, 's2') === 1, 'الأول مش رقم ١');
+    assert(rankWithin(rows, 's1') === 2, 'التاني مش رقم ٢');
+    assert(rankWithin(rows, 's3') === 2, 'التساوي مش نفس الترتيب');
+    assert(rankWithin(rows, 's4') === null, 'اللي تحت الحساب المفروض مالوش ترتيب');
+    // والشرائح بقت في الإعدادات المحفوظة
+    const s = await loadSettings();
+    const bands = s.grades?.bands ?? DEFAULT_GRADE_BANDS;
+    assert(bands.length === DEFAULT_GRADE_BANDS.length, 'شرائح الإعدادات ناقصة');
+    return `٥ شرائح (${bands.map((b) => `${b.label} من ${b.minPercent}`).join(' · ')}) · الترتيب من النسبة المعتمدة · المرفوض: مقلوب ومكرر`;
   });
 
   // ---------- ١٣) إرسال النتائج ----------

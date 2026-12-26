@@ -8,7 +8,7 @@
 export type GradeKey = 'excellent' | 'veryGood' | 'good' | 'pass' | 'fail';
 
 export interface GradeBand {
-  key: GradeKey;
+  key: string;
   label: string;
   minPercent: number;
 }
