@@ -469,6 +469,24 @@ service cloud.firestore {
 
     // تنبيهات داخل التطبيق: كل تنبيه لمستخدم بعينه أو لدور كامل.
     // القراءة لصاحبه أو لدوره، والإنشاء بيحمل الكاتب، والتحديث للمستلم على read بس.
+    // ---------------- مسابقات المنهج (§9.3) ----------------
+    match /competitions/{id} {
+      allow read: if signedIn();
+      allow create: if isStaff() &&
+        request.resource.data.maxScore > 0 &&
+        request.resource.data.questions > 0 &&
+        request.resource.data.subject is string &&
+        request.resource.data.subject.size() >= 2;
+      allow update, delete: if isRole('priest') || isRole('developer');
+    }
+
+    match /competitionResults/{id} {
+      allow read: if isStaff() || isServant() ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow write: if isStaff() || isServant();
+      allow delete: if isRole('developer');
+    }
+
     // ---------------- التحضيرات والواجبات والأبحاث (§9.4) ----------------
     match /assignments/{id} {
       allow read: if signedIn();

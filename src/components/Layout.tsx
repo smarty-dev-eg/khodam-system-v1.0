@@ -121,6 +121,7 @@ export default function Layout() {
       ? [{ to: '/app/leaves', label: 'التأجيل والانقطاع', icon: 'calendar' as const }]
       : []),
     { to: '/app/assignments', label: 'التحضيرات والواجبات', icon: 'clipboard' as const },
+    { to: '/app/competitions', label: 'مسابقات المنهج', icon: 'target' as const },
     ...(profile.role !== 'student'
       ? [{ to: '/app/archive', label: 'الأرشيف', icon: 'folder' as const }]
       : []),

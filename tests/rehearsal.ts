@@ -37,6 +37,15 @@ import { bookOptionsFor, listBooks } from '../src/lib/examSchedule';
 import { listNotesForStudent } from '../src/lib/data';
 import { decideLeave, listAllLeaves, requestLeave } from '../src/lib/studentLeaves';
 import {
+  competitionProgress,
+  createCompetition,
+  listCompetitionResults,
+  listCompetitionsForTerm,
+  resultId,
+  resultPercent,
+  saveCompetitionResult,
+} from '../src/lib/competitions';
+import {
   createAssignment,
   getMySubmission,
   gradeSubmission,
@@ -930,6 +939,80 @@ async function main() {
     const after = await listBooks();
     assert(!after.some((b) => b.title === 'كتاب التمرين'), 'كتاب التمرين فضل بعد التنظيف');
     return `الكتب من Firestore (${after.length}) · كتاب جديد ظهر فورًا · كتاب الدارس الغريب فضل في الاختيارات · الخادم بيقرا والكتابة ممنوعة عليه`;
+  });
+
+  await step(12.92, 'مسابقات المنهج (§9.3): تعريف المسابقة وتسجيل النتايج والمنع الصحيح', async () => {
+    await signIn('amin');
+    const cId = await createCompetition(
+      {
+        subject: 'اللاهوت الطقسي',
+        bookId: 'book-1',
+        bookTitle: 'الكتاب الأول',
+        termId: '2026-T1',
+        batchId: 'batch-current',
+        questions: 10,
+        maxScore: 20,
+        date: '2026-12-20',
+        note: 'مسابقة الترم',
+      },
+      { uid: uids.amin, name: 'مينا فايز' },
+    );
+    const list = await listCompetitionsForTerm('2026-T1');
+    const comp = list.find((c) => c.id === cId)!;
+    assert(comp && comp.maxScore === 20 && comp.questions === 10, 'المسابقة مش مسجلة صح');
+
+    // الخادم مش من الطاقم المسموح له بتعريف مسابقة، لكنه بيسجل نتايج
+    await signIn('servant');
+    let servantDenied = false;
+    try {
+      await createCompetition(
+        { subject: 'محاولة خادم', termId: '2026-T1', batchId: 'batch-current', questions: 5, maxScore: 5, date: '2026-12-21' },
+        { uid: uids.servant, name: 'بيشوي سمير' },
+      );
+    } catch {
+      servantDenied = true;
+    }
+    assert(servantDenied, 'الخادم قدر يعرّف مسابقة — المفروض للطاقم بس');
+
+    await saveCompetitionResult(comp, { id: created[0].id, name: created[0].name }, 18, { uid: uids.servant, name: 'بيشوي سمير' });
+    let outOfRange = false;
+    try {
+      await saveCompetitionResult(comp, { id: created[1].id, name: created[1].name }, 25, { uid: uids.servant, name: 'بيشوي سمير' });
+    } catch {
+      outOfRange = true;
+    }
+    assert(outOfRange, 'درجة أكبر من درجة المسابقة اتقبلت');
+    const res = await listCompetitionResults(cId);
+    assert(res.length === 1 && res[0].score === 18, `النتايج ${res.length} مش ١ أو الدرجة غلط`);
+    assert(resultPercent(comp, 18) === 90, `النسبة ${resultPercent(comp, 18)} مش ٩٠`);
+
+    await signIn('amin');
+    const allStudents = await listStudents();
+    const targetedCount = allStudents.filter(
+      (x) => x.batchId === 'batch-current' && x.status !== 'graduated' && x.status !== 'withdrawn',
+    ).length;
+    const prog = competitionProgress(comp, allStudents, res);
+    assert(prog.targeted === targetedCount, `المستهدفين ${prog.targeted} مش ${targetedCount}`);
+    assert(prog.recorded === 1 && prog.missing === targetedCount - 1, 'منجز/متبقي غلط');
+    assert(prog.average === 18 && prog.top === 18 && prog.lowest === 18, 'المتوسط/الأعلى/الأقل غلط');
+
+    // الدارس بيقرا نتيجته هو بس
+    await signInWithEmailAndPassword(auth, 'test1@rehearsal.test', PASS);
+    const uid = auth.currentUser?.uid ?? '';
+    setViewer({ uid, email: 'test1@rehearsal.test', name: created[0].name, role: 'student', status: 'active', linkedId: created[0].id } as never);
+    // الدارس بيقرا نتيجته بمستندها (استعلام قايمة للمسابقة مش مسموح له بالقواعد)
+    const mineSnap = await getDoc(doc(db, 'competitionResults', resultId(cId, created[0].id)));
+    assert(mineSnap.exists(), 'الدارس مش شايف نتيجته');
+    assert(mineSnap.data()?.score === 18, 'درجة الدارس غلط');
+    let readOther = false;
+    try {
+      const snap = await getDoc(doc(db, 'competitionResults', resultId(cId, created[1].id)));
+      readOther = snap.exists();
+    } catch {
+      readOther = false;
+    }
+    assert(!readOther, 'الدارس قدر يقرا نتيجة دارس تاني');
+    return `مسابقة ${comp.subject} (${comp.maxScore}) · الخادم سجل ١٨ = ٩٠٪ · بره المدى مرفوض · منجز ١ ومتبقي ٢ · الدارس شايف نتيجته بس`;
   });
 
   await step(12.93, 'التحضيرات والواجبات (§9.4): إنشاء، تسليم الدارس، تقييم الطاقم، ومنع الدارس من التقييم', async () => {

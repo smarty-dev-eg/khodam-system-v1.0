@@ -284,6 +284,17 @@ const APPLICATIONS = [
   },
 ];
 
+const COMPETITIONS = [
+  { id: 'cp1', subject: 'اللاهوت الطقسي', bookId: 'book-1', bookTitle: 'الكتاب الأول', termId: '2026-T1', batchId: 'batch-current', questions: 10, maxScore: 20, date: '2026-12-13', createdBy: 'u-amin', createdByName: 'مينا فايز' },
+  { id: 'cp2', subject: 'تاريخ الكنيسة', bookId: 'book-1', bookTitle: 'الكتاب الأول', termId: '2026-T1', batchId: 'batch-current', questions: 15, maxScore: 15, date: '2026-12-27', createdBy: 'u-amin', createdByName: 'مينا فايز' },
+];
+
+const COMPETITION_RESULTS = [
+  { id: 'cp1_s1', competitionId: 'cp1', studentId: 's1', studentName: 'مارك رامي', score: 18, recordedByName: 'بيشوي سمير', batchId: 'batch-current', servantIds: ['u-servant'] },
+  { id: 'cp1_s2', competitionId: 'cp1', studentId: 's2', studentName: 'أندرو ميلاد', score: 14, recordedByName: 'بيشوي سمير', batchId: 'batch-current', servantIds: ['u-servant'] },
+  { id: 'cp1_s4', competitionId: 'cp1', studentId: 's4', studentName: 'يوسف نبيل', score: 11, recordedByName: 'بيشوي سمير', batchId: 'batch-current', servantIds: ['u-servant'] },
+];
+
 const ASSIGNMENTS = [
   { id: 'as1', title: 'تحضير درس الإيمان', kind: 'prep', description: 'التحضير من الكتاب الأول ص ١٢', batchId: 'batch-current', bookId: 'book-1', bookTitle: 'الكتاب الأول', termId: '2026-T1', dueDate: '2026-12-20', maxScore: 10, createdBy: 'u-amin', createdByName: 'مينا فايز' },
   { id: 'as2', title: 'واجب الأسرار السبعة', kind: 'homework', description: '', batchId: 'batch-current', bookId: 'book-1', bookTitle: 'الكتاب الأول', termId: '2026-T1', dueDate: '2026-12-27', maxScore: 15, createdBy: 'u-amin', createdByName: 'مينا فايز' },
@@ -410,6 +421,8 @@ const COLLECTIONS: Record<string, any[]> = {
   graduations: GRADUATIONS,
   studentLeaves: STUDENT_LEAVES,
   assignments: ASSIGNMENTS,
+  competitions: COMPETITIONS,
+  competitionResults: COMPETITION_RESULTS,
   assignmentSubmissions: ASSIGNMENT_SUBMISSIONS,
   terms: [{ id: '2026-T1', name: 'الترم الأول ٢٠٢٦', startDate: '2026-07-01', endDate: '2026-12-31' }],
   books: [{ id: 'book-1', number: 1, title: 'الكتاب الأول' }],
