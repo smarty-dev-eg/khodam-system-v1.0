@@ -29,6 +29,7 @@ import DecisionsLog from './pages/DecisionsLog';
 import Batches from './pages/Batches';
 import MyAccount from './pages/MyAccount';
 import MyAttendance from './pages/MyAttendance';
+import FollowUp from './pages/FollowUp';
 import StudentPath from './pages/StudentPath';
 import Reports from './pages/Reports';
 import Attempts from './pages/Attempts';
@@ -112,6 +113,7 @@ export default function App() {
         <Route path="path" element={<StudentPath />} />
         <Route path="account" element={<MyAccount />} />
         <Route path="my-attendance" element={<MyAttendance />} />
+        <Route path="followup" element={<FollowUp />} />
         <Route path="backup" element={<Backup />} />
         <Route path="approvals" element={<ApprovalCenter />} />
         <Route path="decisions" element={<DecisionsLog />} />

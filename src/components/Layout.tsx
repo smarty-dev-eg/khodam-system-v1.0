@@ -77,7 +77,8 @@ export default function Layout() {
       ? [{ to: '/app/applications', label: 'طلبات الالتحاق', icon: 'inbox' as const }]
       : []),
     ...(can.recordAttendance(profile.role)
-      ? [{ to: '/app/attendance', label: 'حضور السبت', icon: 'check' as const }]
+      ? [{ to: '/app/attendance', label: 'حضور السبت', icon: 'check' as const },
+        { to: '/app/followup', label: 'المتابعة', icon: 'target' as const }]
       : []),
     ...(profile.role === 'student'
       ? [

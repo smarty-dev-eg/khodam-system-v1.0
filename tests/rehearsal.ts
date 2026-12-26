@@ -56,6 +56,7 @@ import {
 } from '../src/lib/assignments';
 import { listCourseworkForStudent } from '../src/lib/coursework';
 import { listAttendanceForStudent } from '../src/lib/data';
+import { followupRows } from '../src/lib/followup';
 import { listExamResultsForStudent } from '../src/lib/exams';
 import { BASE_BOOKS, BASE_SETTINGS } from '../src/lib/setupData';
 import { saveCourseworkScore } from '../src/lib/coursework';
@@ -1261,6 +1262,77 @@ async function main() {
     assert(servantDenied, 'الخادم قدر يسجل طلب تأجيل — المفروض للطاقم بس');
 
     return `طلب ${target.name}: مستني → موافقة (مؤجل) → عودة (منتظم + الكتاب) → رفض (ما اتغيرش) · ٣ سجلات محفوظة · الخادم ممنوع`;
+  });
+
+  await step(12.96, 'المتابعة (§18.3): الأعلام بتتحسب من إعدادات الأب مش من الكود', async () => {
+    const base = settings;
+    const students = [
+      { id: 'f-ok', name: 'دارس تمام', batchId: 'b1', servantIds: ['u1'] },
+      { id: 'f-abs', name: 'دارس غايب', batchId: 'b1', servantIds: ['u1'] },
+      { id: 'f-note', name: 'دارس من غير نوتة', batchId: 'b1', servantIds: ['u1'] },
+    ] as never;
+    const mk = (studentId: string, date: string, absent: boolean, units: number) => ({
+      id: `${studentId}_${date}`,
+      studentId,
+      sessionId: `s-${date}`,
+      date,
+      fullAbsence: absent,
+      lectures: [{ index: 0, absenceUnits: units, questionsScore: 0 }],
+    });
+    // عدد وحدات الغياب اللي بتعدّي الحد بييجي من الإعدادات نفسها
+    const overUnits = (base.absenceLimits.scattered || 0) + 1;
+    const dates = Array.from({ length: Math.max(overUnits, 2) }, (_, i) => `2026-12-${String(i + 1).padStart(2, '0')}`);
+    const records = [
+      mk('f-ok', dates[0], false, 0),
+      ...dates.map((d) => mk('f-abs', d, true, 1)),
+      mk('f-note', dates[0], false, 0),
+    ] as never;
+    const notes = [
+      { studentId: 'f-ok', date: '2026-12-10' },
+      { studentId: 'f-abs', date: '2026-12-10' },
+    ] as never;
+    const assignments = [{ id: 'a1', dueDate: '2026-12-01' }];
+    const submissions = [{ assignmentId: 'a1', studentId: 'f-ok' }];
+    const input = {
+      students,
+      records,
+      sessionsPlanned: dates.length,
+      settings: base,
+      notes,
+      monthStart: '2026-12-01',
+      today: '2026-12-20',
+      assignments,
+      submissions,
+    } as never;
+
+    const rows = followupRows(input);
+    const byId = new Map(rows.map((r) => [r.studentId, r]));
+    assert(!byId.has('f-ok'), 'دارس تمام ظهر في المتابعة');
+    assert(byId.get('f-abs')?.flags.some((f) => f.kind === 'absenceOver'), 'الغياب المتكرر مش متعلّم');
+    assert(byId.get('f-note')?.flags.some((f) => f.kind === 'noteMissing'), 'النوتة الناقصة مش متعلّمة');
+    assert(rows[0].studentId === 'f-abs', 'الترتيب مش بالأولوية');
+    // نفس الدارس بيتعلم «تكليف ناقص» لما مفيش تسليم، وبيختفي لما يسلم
+    assert(
+      byId.get('f-note')?.flags.some((f) => f.kind === 'assignmentMissing'),
+      'التكليف المستحق الناقص مش متعلّم',
+    );
+    const withSubmission = followupRows({
+      ...(input as object),
+      submissions: [...submissions, { assignmentId: 'a1', studentId: 'f-note' }],
+    } as never);
+    assert(
+      !withSubmission.find((r) => r.studentId === 'f-note')?.flags.some((f) => f.kind === 'assignmentMissing'),
+      'التكليف فضل متعلّم بعد التسليم',
+    );
+    // الحد من الإعدادات: لو الأب وسّع حد الغياب المتقطع، نفس الدارس مش بيتعلم «عدّى الحد»
+    const wider = followupRows({
+      ...(input as object),
+      settings: { ...(base as object), absenceLimits: { scattered: 99, consecutive: 99 } },
+    } as never);
+    assert(
+      !wider.find((r) => r.studentId === 'f-abs')?.flags.some((f) => f.kind === 'absenceOver'),
+      'حد الغياب جاي من الكود مش من الإعدادات',
+    );
   });
 
   await step(12.97, 'حساب دارس: يقرا بتاعه بس، وممنوع يقرا غيره أو يكتب درجته', async () => {
