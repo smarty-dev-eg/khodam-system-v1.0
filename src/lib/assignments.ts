@@ -25,7 +25,7 @@ import type { Student } from './types';
 export type AssignmentKind = 'prep' | 'homework' | 'research';
 
 export const ASSIGNMENT_KIND_LABEL: Record<AssignmentKind, string> = {
-  prep: 'تحضير درس',
+  prep: 'تحضير',
   homework: 'واجب',
   research: 'بحث',
 };

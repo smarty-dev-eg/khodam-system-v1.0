@@ -61,6 +61,8 @@ export default function Leaves() {
   const [returnGroup, setReturnGroup] = useState('');
   const [returnBookTitle, setReturnBookTitle] = useState('');
   const [returnTermId, setReturnTermId] = useState('');
+  // ملاحظة القرار بتتكتب جوّه صف الطلب نفسه، مش في خانة واحدة للكل
+  const [decidingId, setDecidingId] = useState('');
   const [decisionNote, setDecisionNote] = useState('');
 
   const [q, setQ] = useState('');
@@ -152,8 +154,14 @@ export default function Leaves() {
 
   const decide = async (leave: StudentLeave, decision: 'approved' | 'rejected') => {
     if (!profile) return;
+    if (decidingId !== leave.id) {
+      // أول ضغطة بتفتح خانة الملاحظة جوه الصف
+      setDecidingId(leave.id);
+      setDecisionNote('');
+      return;
+    }
     if (decision === 'rejected' && decisionNote.trim().length < 3) {
-      toast.push('اكتب سبب الرفض الأول.');
+      toast.push('اكتب سبب الرفض الأول — مطلوب في السجل.');
       return;
     }
     setBusy(true);
@@ -164,6 +172,7 @@ export default function Leaves() {
       });
       toast.push(decision === 'approved' ? 'اتوافق على الطلب واتحدثت حالة الدارس.' : 'الطلب اترفض.');
       setDecisionNote('');
+      setDecidingId('');
       load();
     } catch (e) {
       toast.push((e as Error).message);
@@ -349,13 +358,37 @@ export default function Leaves() {
                     <td data-label="صاحب القرار">{l.decidedByName ?? '—'}</td>
                     <td data-label="إجراء" className="print-actions">
                       {l.decision === 'pending' ? (
-                        <div className="btn-row">
-                          <button className="btn btn-primary" disabled={busy} onClick={() => decide(l, 'approved')}>
-                            موافقة
-                          </button>
-                          <button className="btn btn-outline" disabled={busy} onClick={() => decide(l, 'rejected')}>
-                            رفض
-                          </button>
+                        <div>
+                          {decidingId === l.id && (
+                            <input
+                              type="text"
+                              placeholder="ملاحظة القرار (مطلوبة عند الرفض)"
+                              value={decisionNote}
+                              onChange={(e) => setDecisionNote(e.target.value)}
+                              aria-label={`ملاحظة قرار ${l.studentName}`}
+                              style={{ marginBottom: 6, minWidth: 190, width: '100%' }}
+                            />
+                          )}
+                          <div className="btn-row">
+                            <button className="btn btn-primary" disabled={busy} onClick={() => decide(l, 'approved')}>
+                              {decidingId === l.id ? 'تأكيد الموافقة' : 'موافقة'}
+                            </button>
+                            <button className="btn btn-outline" disabled={busy} onClick={() => decide(l, 'rejected')}>
+                              {decidingId === l.id ? 'تأكيد الرفض' : 'رفض'}
+                            </button>
+                            {decidingId === l.id && (
+                              <button
+                                className="btn btn-outline"
+                                disabled={busy}
+                                onClick={() => {
+                                  setDecidingId('');
+                                  setDecisionNote('');
+                                }}
+                              >
+                                إلغاء
+                              </button>
+                            )}
+                          </div>
                         </div>
                       ) : (
                         '—'
@@ -367,12 +400,6 @@ export default function Leaves() {
               </tbody>
             </table>
           </div>
-          {rows.some((l) => l.decision === 'pending') && (
-            <div className="form-group print-actions">
-              <label>ملاحظة القرار (مطلوبة عند الرفض)</label>
-              <input type="text" value={decisionNote} onChange={(e) => setDecisionNote(e.target.value)} />
-            </div>
-          )}
           <div className="print-sign">
             <span>التاريخ: {new Date().toLocaleDateString('ar-EG')}</span>
             <span>أعدّه: {profile?.name || profile?.email || '—'}</span>
