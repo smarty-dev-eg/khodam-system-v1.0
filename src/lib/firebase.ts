@@ -39,14 +39,23 @@ const app: FirebaseApp | null =
 
 export const auth = (app ? getAuth(app) : null) as Auth;
 
+// الكاش المحلي بيحتاج IndexedDB، ومش موجود في Node (اختبارات/تمرين)،
+// فبنسيب الإعداد الافتراضي في البيئة اللي مفيهاش window.
 export const db = (app
-  ? initializeFirestore(app, { localCache: persistentLocalCache() })
+  ? initializeFirestore(
+      app,
+      typeof window !== 'undefined' ? { localCache: persistentLocalCache() } : {},
+    )
   : null) as Firestore;
 
 export const usingEmulators = env.VITE_USE_EMULATORS === 'true';
 
 if (app && usingEmulators) {
   const host = env.VITE_EMULATOR_HOST || '127.0.0.1';
-  connectAuthEmulator(auth, `http://${host}:9099`, { disableWarnings: true });
-  connectFirestoreEmulator(db, host, 8080);
+  // البورتات من الإعدادات لو موجودة (التمرين بيستخدم بورتات فاضية)،
+  // وإلا الافتراضي اللي في firebase.json.
+  const authPort = Number(env.VITE_AUTH_EMULATOR_PORT || 9099);
+  const firestorePort = Number(env.VITE_FIRESTORE_EMULATOR_PORT || 8080);
+  connectAuthEmulator(auth, `http://${host}:${authPort}`, { disableWarnings: true });
+  connectFirestoreEmulator(db, host, firestorePort);
 }

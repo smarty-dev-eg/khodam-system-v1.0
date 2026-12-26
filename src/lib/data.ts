@@ -13,9 +13,9 @@ import {
   where,
   writeBatch,
 } from 'firebase/firestore';
-import { createUserWithEmailAndPassword, getAuth, signOut } from 'firebase/auth';
+import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signOut } from 'firebase/auth';
 import { deleteApp, initializeApp } from 'firebase/app';
-import { db, firebaseConfig } from './firebase';
+import { db, firebaseConfig, usingEmulators } from './firebase';
 import type { Batch, Role, Servant, Session, SpiritualNote, Student, Term } from './types';
 import { reserveStudentCode } from './codes';
 import type { Settings } from './settings';
@@ -28,6 +28,12 @@ export async function createLoginAccount(
   const secondary = initializeApp(firebaseConfig, `creator-${Date.now()}`);
   try {
     const secondaryAuth = getAuth(secondary);
+    // على المحاكي، التطبيق التاني لازم يتوصل بالمحاكي برضه — وإلا الحساب بيتعمل على الإنتاج
+    if (usingEmulators) {
+      const host = import.meta.env.VITE_EMULATOR_HOST || '127.0.0.1';
+      const port = Number(import.meta.env.VITE_AUTH_EMULATOR_PORT || 9099);
+      connectAuthEmulator(secondaryAuth, `http://${host}:${port}`, { disableWarnings: true });
+    }
     const cred = await createUserWithEmailAndPassword(secondaryAuth, email.trim(), password);
     await signOut(secondaryAuth);
     return cred.user.uid;

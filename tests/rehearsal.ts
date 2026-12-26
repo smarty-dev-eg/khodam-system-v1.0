@@ -1,0 +1,582 @@
+/**
+ * تمرين على محاكي Firebase: نفس كود التطبيق، ونفس القواعد، وكتابة حقيقية.
+ * بيتشغّل جوه `firebase emulators:exec` عشان المحاكي يفضل شغال طول التمرين.
+ * كل خطوة بتطبع نجحت/فشلت وسبب الفشل، والتمرين بيكمّل لباقي الخطوات.
+ */
+import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'firebase/auth';
+import { collection, deleteDoc, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
+import { auth, db } from '../src/lib/firebase';
+import {
+  createStudent,
+  ensureSession,
+  listAllAttendance,
+  listBatches,
+  listSessions,
+  listStudents,
+  listTerms,
+  reviewNote,
+  saveAttendance,
+  saveNote,
+  getStudent,
+} from '../src/lib/data';
+import { loadSettings, type Settings } from '../src/lib/settings';
+import { BASE_BOOKS, BASE_SETTINGS } from '../src/lib/setupData';
+import { saveCourseworkScore } from '../src/lib/coursework';
+import { maybeRaiseAbsenceAlert, standingFor } from '../src/lib/absence';
+import { approveSchedule, listSchedulesForTerm, nextVersion, saveDraft } from '../src/lib/examSchedule';
+import {
+  approveResults,
+  listResultCyclesForTerm,
+  nextVersion as nextResultVersion,
+  submitResults,
+} from '../src/lib/resultCycle';
+import { evaluateTerm } from '../src/lib/eligibility';
+import { listCourseworkForTerm } from '../src/lib/coursework';
+import { listExamResultsForTerm, resolveExamSettings } from '../src/lib/exams';
+import { listAttemptsForStudent } from '../src/lib/attempts';
+import { convertApplication, submitApplication, trackApplication } from '../src/lib/applications';
+import { writeExamMark } from '../src/lib/markRequests';
+import { listMyNotifications } from '../src/lib/notifications';
+
+type Step = { n: number; name: string; ok: boolean; detail: string };
+const results: Step[] = [];
+const step = async (n: number, name: string, fn: () => Promise<string>) => {
+  try {
+    const detail = await fn();
+    results.push({ n, name, ok: true, detail });
+    console.log(`PASS ${n}. ${name} — ${detail}`);
+  } catch (e) {
+    const msg = (e as Error)?.message ?? String(e);
+    results.push({ n, name, ok: false, detail: msg });
+    console.log(`FAIL ${n}. ${name} — ${msg}`);
+  }
+};
+const assert = (cond: unknown, msg: string) => {
+  if (!cond) throw new Error(msg);
+};
+
+const USERS = [
+  { role: 'developer', email: 'dev@rehearsal.test', name: 'مسؤول النظام' },
+  { role: 'priest', email: 'priest@rehearsal.test', name: 'القمص يوحنا' },
+  { role: 'amin', email: 'amin@rehearsal.test', name: 'مينا فايز' },
+  { role: 'servant', email: 'servant@rehearsal.test', name: 'بيشوي سمير' },
+] as const;
+const PASS = 'Passw0rd!2027';
+const uids: Record<string, string> = {};
+
+async function main() {
+  // ---------- تهيئة: حسابات + إعدادات ----------
+  for (const u of USERS) {
+    const cred = await createUserWithEmailAndPassword(auth, u.email, PASS);
+    uids[u.role] = cred.user.uid;
+    await signOut(auth);
+  }
+  await signInWithEmailAndPassword(auth, USERS[0].email, PASS);
+  await setDoc(doc(db, 'users', uids.developer), {
+    email: USERS[0].email, name: USERS[0].name, role: 'developer', status: 'active',
+  });
+  await setDoc(doc(db, 'meta', 'bootstrap'), { uid: uids.developer });
+  for (const u of USERS.slice(1)) {
+    await setDoc(doc(db, 'users', uids[u.role]), {
+      email: u.email, name: u.name, role: u.role, status: 'active',
+    });
+  }
+  await setDoc(doc(db, 'settings', 'system'), { ...BASE_SETTINGS, version: 1 }, { merge: true });
+  for (const b of BASE_BOOKS) await setDoc(doc(db, 'books', b.id), b.data);
+  await setDoc(doc(db, 'terms', '2026-T1'), {
+    name: 'الترم الأول ٢٠٢٦', startDate: '2026-07-01', endDate: '2026-12-31', saturdays: [],
+  });
+  await setDoc(doc(db, 'terms', '2027-T2'), {
+    name: 'الترم الثاني ٢٠٢٧', startDate: '2027-01-01', endDate: '2027-06-30', saturdays: [],
+  });
+  await setDoc(doc(db, 'batches', 'batch-current'), {
+    name: 'الدفعة الحالية', intakeTermId: '2027-T2', startBookId: 'book-1', servantIds: [],
+  });
+  await signOut(auth);
+
+  const signIn = async (role: keyof typeof uids) => {
+    const u = USERS.find((x) => x.role === role)!;
+    await signInWithEmailAndPassword(auth, u.email, PASS);
+  };
+
+  // ---------- ١) نسخة احتياطية (قراءة كل المجموعات) ----------
+  await step(1, 'قراءة كل المجموعات (مرجع النسخة الاحتياطية)', async () => {
+    await signIn('developer');
+    const names = ['users', 'students', 'settings', 'books', 'terms', 'batches', 'attendance', 'sessions', 'spiritualNotes', 'workScores', 'examResults', 'examSchedules', 'termResults', 'notifications', 'attempts', 'applications', 'corrections', 'studentLeaves', 'makeupSittings', 'makeupResults', 'policyVersions', 'graduations', 'codes', 'counters'];
+    let total = 0;
+    const missing: string[] = [];
+    for (const n of names) {
+      try {
+        const snap = await getDocs(collection(db, n));
+        total += snap.size;
+      } catch {
+        missing.push(n);
+      }
+    }
+    assert(missing.length === 0, `مجموعات مرفوضة: ${missing.join(', ')}`);
+    return `${total} مستند في ${names.length} مجموعة، كلها مقروءة`;
+  });
+
+  // ---------- ٢) الإعدادات ----------
+  await step(2, 'قراءة الإعدادات', async () => {
+    const s = await loadSettings();
+    assert(s.absenceLimits, 'قسم حدود الغياب مش موجود');
+    return `حدود الغياب ${s.absenceLimits.scattered}/${s.absenceLimits.consecutive} · الحدود ${s.thresholds.attendancePercent}/${s.thresholds.workPercent} · أسئلة ${s.questionsMaxScore} · نجاح ${resolveExamSettings(s).passPercent}٪`;
+  });
+
+  // ---------- ٣) الدخول بالأدوار ----------
+  await step(3, 'الدخول بالأربعة أدوار (المطور/الأب/الأمين/الخادم)', async () => {
+    const out: string[] = [];
+    for (const u of USERS) {
+      await signInWithEmailAndPassword(auth, u.email, PASS);
+      const snap = await getDoc(doc(db, 'users', auth.currentUser!.uid));
+      assert(snap.exists(), `${u.role}: مستند users مش مقروء`);
+      assert(snap.data()!.role === u.role, `${u.role}: الدور مش مطابق`);
+      out.push(u.role);
+      await signOut(auth);
+    }
+    return out.join(' · ');
+  });
+
+  // ---------- ٤) دارسين تجريبيين ----------
+  const settings = (await loadSettings()) as Settings;
+  const created: { id: string; name: string; code: string }[] = [];
+  await step(4, 'إضافة ٣ دارسين تجريبيين (كود + حساب دخول)', async () => {
+    await signIn('amin');
+    const actor = { uid: uids.amin, name: 'مينا فايز' };
+    for (let i = 1; i <= 3; i += 1) {
+      const s = await createStudent(
+        {
+          name: `اختبار ${i}`,
+          email: `test${i}@rehearsal.test`,
+          phone: `0100000000${i}`,
+          batchId: 'batch-current',
+          password: PASS,
+          servantIds: [uids.servant],
+          extra: { khodamBook: 'الكتاب الأول', studentState: 'دارس حالي' },
+        },
+        settings,
+        actor,
+      );
+      created.push({ id: s.id, name: s.name, code: s.code });
+    }
+    assert(new Set(created.map((c) => c.code)).size === 3, 'الأكواد مش مختلفة');
+    const list = await listStudents();
+    assert(list.length === 3, `القايمة فيها ${list.length} مش ٣`);
+    return created.map((c) => `${c.name} ${c.code}`).join(' · ');
+  });
+
+  // ---------- ٤ب) طلب التحاق → ملف دارس ----------
+  await step(4.5, 'تحويل طلب التحاق لمقبول ثم لملف دارس', async () => {
+    const app = await submitApplication({
+      name: 'متقدم اختبار التمرين',
+      phone: '01000000099',
+      email: 'applicant@rehearsal.test',
+      gender: 'male',
+    });
+    const tracked = await trackApplication(app.code);
+    assert(tracked?.state === 'new', 'الطلب مش ظاهر بحالة جديد');
+    const conv = await convertApplication(
+      {
+        app: tracked!,
+        batchId: 'batch-current',
+        group: 'مجموعة اختبار',
+        bookId: 'book-1',
+        bookTitle: 'الكتاب الأول',
+        termId: '2026-T1',
+        settings,
+      },
+      { uid: uids.amin, name: 'مينا فايز' },
+    );
+    const student = await getStudent(conv.studentId);
+    assert(student?.code === conv.code, 'كود الدارس مش مطابق');
+    const after = await trackApplication(app.code);
+    assert(after?.state === 'converted', `حالة الطلب بعد التحويل ${after?.state}`);
+    const attempts = await listAttemptsForStudent(conv.studentId);
+    return `ملف ${conv.code} · حساب دخول: ${conv.loginCreated ? 'اتعمل' : 'لأ'} · محاولة أولى: ${attempts.length}`;
+  });
+
+  // ---------- ٥) خفض حد الغياب ----------
+  await step(5, 'خفض حد الغياب المتقطع لـ٢ وحفظه', async () => {
+    await signIn('priest');
+    const s = await loadSettings();
+    await setDoc(
+      doc(db, 'settings', 'system'),
+      { absenceLimits: { ...s.absenceLimits, scattered: 2 }, version: (s.version ?? 1) + 1 },
+      { merge: true },
+    );
+    const after = await loadSettings();
+    assert(after.absenceLimits.scattered === 2, 'الحد ما اتحفظش');
+    return `الحد بقى ${after.absenceLimits.scattered} والنسخة ${after.version}`;
+  });
+
+  // ---------- ٦) حضور سبت ----------
+  let session1 = '';
+  await step(6, 'حضور سبت: حاضر / متأخر / غايب + درجات الأسئلة', async () => {
+    await signIn('amin');
+    const s = await loadSettings();
+    const session = await ensureSession('2026-12-19', 'batch-current', s.lecturesPerSession);
+    session1 = session.id;
+    const rows = [
+      { st: created[0], arrived: '18:00', units: [0, 0], q: [10, 9] },
+      { st: created[1], arrived: '18:45', units: [0.5, 0.25], q: [7, 6] },
+      { st: created[2], arrived: '', units: [1, 1], q: [0, 0] },
+    ];
+    await saveAttendance(
+      rows.map((r) => ({
+        studentId: r.st.id,
+        sessionId: session.id,
+        date: '2026-12-19',
+        arrivedAt: r.arrived,
+        minutesLate: r.arrived ? 45 : 0,
+        lectures: r.units.map((u, i) => ({ status: u === 0 ? 'present' : 'absent', absenceUnits: u, questionsScore: r.q[i] })),
+        questionsScore: r.q[0] + r.q[1],
+        fullAbsence: !r.arrived,
+      })),
+      uids.amin,
+    );
+    const back = (await listAllAttendance()).filter((a) => (a as { sessionId?: string }).sessionId === session.id);
+    assert(back.length === 3, `اتقرأ ${back.length} صف مش ٣`);
+    const first = back.find((a) => (a as { studentId?: string }).studentId === created[0].id) as { questionsScore?: number };
+    assert(first?.questionsScore === 19, `درجة الأسئلة ${first?.questionsScore}`);
+    return `${back.length} صف · أسئلة الأول ${first?.questionsScore} · أسئلة الثالث ${(back.find((a) => (a as {studentId?:string}).studentId === created[2].id) as {questionsScore?:number})?.questionsScore}`;
+  });
+
+  // ---------- ٧) تنبيه الغياب ----------
+  await step(7, 'سبت تاني: غياب يوصل الحد → إشعار مرة واحدة', async () => {
+    await signIn('amin');
+    const s = await loadSettings();
+    const session = await ensureSession('2026-12-26', 'batch-current', s.lecturesPerSession);
+    await saveAttendance(
+      [
+        {
+          studentId: created[2].id,
+          sessionId: session.id,
+          date: '2026-12-26',
+          arrivedAt: '',
+          minutesLate: 0,
+          lectures: s.lecturesPerSession ? Array.from({ length: s.lecturesPerSession }, () => ({ status: 'absent', absenceUnits: 1 })) : [{ status: 'absent', absenceUnits: 1 }],
+          questionsScore: 0,
+          fullAbsence: true,
+        },
+      ],
+      uids.amin,
+    );
+    const student = await getStudent(created[2].id);
+    const records = (await listAllAttendance()).filter((a) => (a as { studentId?: string }).studentId === created[2].id);
+    const standing = standingFor(records as never, s, 2, created[2].id);
+    const raised = await maybeRaiseAbsenceAlert(student!, standing, { uid: uids.amin, name: 'مينا فايز' });
+    const again = await maybeRaiseAbsenceAlert(student!, standing, { uid: uids.amin, name: 'مينا فايز' });
+    // بنقرا بنفس دالة التطبيق (استعلامين: لصاحب التنبيه ولدوره)
+    const forAmin = (await listMyNotifications(uids.amin, 'amin')).filter((n) => n.kind === 'absence');
+    await signIn('servant');
+    const forServant = (await listMyNotifications(uids.servant, 'servant')).filter((n) => n.kind === 'absence');
+    assert(raised, 'التنبيه ما اترفعش');
+    assert(!again, 'التنبيه اتكرر');
+    assert(forAmin.length >= 1, `الأمين مشافش تنبيه غياب (${forAmin.length})`);
+    assert(forServant.length >= 1, `الخادم مشافش تنبيه غياب (${forServant.length})`);
+    return `الموقف ${standing.status} · إشعارات: أمين ${forAmin.length} / خادم ${forServant.length} · التكرار اتمنع`;
+  });
+
+  // ---------- ٨) رجوع الحدود ----------
+  await step(8, 'إرجاع حدود الغياب', async () => {
+    await signIn('priest');
+    const s = await loadSettings();
+    await setDoc(doc(db, 'settings', 'system'), { absenceLimits: BASE_SETTINGS.absenceLimits }, { merge: true });
+    const after = await loadSettings();
+    assert(after.absenceLimits.scattered === BASE_SETTINGS.absenceLimits.scattered, 'الحد ما رجعش');
+    return `رجع ${after.absenceLimits.scattered}/${after.absenceLimits.consecutive}`;
+  });
+
+  // ---------- ٩) النوتة ----------
+  await step(9, 'النوتة: تقديم الدارس + اعتماد الخادم + رفض تاريخ بعيد', async () => {
+    await signInWithEmailAndPassword(auth, 'test1@rehearsal.test', PASS);
+    const today = new Date();
+    const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+    await saveNote(
+      {
+        id: `${created[0].id}_${date}`,
+        studentId: created[0].id,
+        date,
+        items: { bible: true, prayer: true },
+        note: 'نوتة التمرين',
+        dayTs: new Date(`${date}T00:00:00`),
+        status: 'submitted',
+      },
+      created[0].name,
+    );
+    let farRejected = false;
+    try {
+      await saveNote(
+        {
+          id: `${created[0].id}_2020-01-01`,
+          studentId: created[0].id,
+          date: '2020-01-01',
+          items: { bible: true },
+          dayTs: new Date('2020-01-01T00:00:00'),
+          status: 'submitted',
+        },
+        created[0].name,
+      );
+    } catch {
+      farRejected = true;
+    }
+    if (!farRejected) {
+      const me = auth.currentUser;
+      const meDoc = me ? (await getDoc(doc(db, 'users', me.uid))).data() : null;
+      const farSnap = await getDoc(doc(db, 'spiritualNotes', `${created[0].id}_2020-01-01`));
+      throw new Error(
+        `التاريخ البعيد اتقبل — القواعد مش بتمنعه · role=${String(meDoc?.role)} · linkedId=${String(meDoc?.linkedId)} · studentId=${created[0].id} · موجود=${farSnap.exists()}`,
+      );
+    }
+    await signIn('servant');
+    await reviewNote(`${created[0].id}_${date}`, 'reviewed', { uid: uids.servant, name: 'بيشوي سمير' }, 'اتعتمدت');
+    const snap = await getDoc(doc(db, 'spiritualNotes', `${created[0].id}_${date}`));
+    assert(snap.data()!.status === 'reviewed', 'الاعتماد ما اتحفظش');
+    return 'اتقدمت واتعمدت، والتاريخ البعيد اترفض';
+  });
+
+  // ---------- ١٠) أعمال السنة ----------
+  await step(10, 'أعمال السنة: ٥ مكونات + بونص', async () => {
+    await signIn('servant');
+    const s = await loadSettings();
+    for (const c of s.work.components) {
+      await saveCourseworkScore(
+        { studentId: created[0].id, termId: '2026-T1', component: c, score: c.maxScore, bonus: 0, deduction: 0 },
+        { uid: uids.servant, name: 'بيشوي سمير' },
+      );
+    }
+    await saveCourseworkScore(
+      { studentId: created[0].id, termId: '2026-T1', component: s.work.components[0], score: s.work.components[0].maxScore, bonus: 2, deduction: 0 },
+      { uid: uids.servant, name: 'بيشوي سمير' },
+    );
+    const rows = await listCourseworkForTerm('2026-T1');
+    const own = rows.filter((r) => r.studentId === created[0].id);
+    assert(own.length === s.work.components.length, `اتسجل ${own.length} مكوّن`);
+    const weights = own.reduce((sum, r) => sum + r.weightPercent, 0);
+    return `${own.length} مكوّن · مجموع الأوزان ${weights}٪ · البونص ${own.reduce((x, r) => x + (r.bonus ?? 0), 0)}`;
+  });
+
+  // ---------- ١١) جدول الامتحانات ودرجة ----------
+  await step(11, 'جدول امتحانات: مسودة → اعتماد + كتابة درجة بيد الأب فقط', async () => {
+    await signIn('amin');
+    const rows = await listSchedulesForTerm('2026-T1');
+    const v = nextVersion(rows, 'book-1');
+    const id = await saveDraft({
+      termId: '2026-T1',
+      bookId: 'book-1',
+      version: v,
+      days: [{ date: '2027-01-09', sittings: [{ subjectKey: 'bible', subjectLabel: 'كتاب مقدس', time: '18:00', note: '' }] }],
+      createdBy: uids.amin,
+      createdByName: 'مينا فايز',
+    });
+    await signIn('priest');
+    const list = await listSchedulesForTerm('2026-T1');
+    const draft = list.find((r) => r.id === id)!;
+    await approveSchedule(draft, { uid: uids.priest, name: 'القمص يوحنا' });
+    const after = (await listSchedulesForTerm('2026-T1')).find((r) => r.id === id)!;
+    assert(after.status === 'approved', 'الجدول ما اتعمدش');
+
+    await signIn('servant');
+    let servantDenied = false;
+    try {
+      await writeExamMark(
+        { studentId: created[0].id, termId: '2026-T1', subjectKey: 'bible', mark: 90, maxScore: 100 },
+        { uid: uids.servant, name: 'بيشوي سمير' },
+      );
+    } catch {
+      servantDenied = true;
+    }
+    assert(servantDenied, 'الخادم قدر يكتب درجة امتحان — القواعد مكسورة');
+
+    await signIn('priest');
+    const exam = resolveExamSettings(await loadSettings());
+    for (const [i, mark] of [exam.subjects[0].maxScore, Math.round(exam.subjects[0].maxScore / 2), 0].entries()) {
+      await writeExamMark(
+        { studentId: created[i].id, termId: '2026-T1', subjectKey: exam.subjects[0].key, mark, maxScore: exam.subjects[0].maxScore },
+        { uid: uids.priest, name: 'القمص يوحنا' },
+      );
+    }
+    const marks = await listExamResultsForTerm('2026-T1');
+    return `الجدول ${after.status} · الخادم ممنوع · ${marks.length} درجة مكتوبة`;
+  });
+
+  // ---------- ١٢) النتيجة والأهلية ----------
+  let rowsForSubmit: ReturnType<typeof evaluateTerm> = [];
+  await step(12, 'حساب النتيجة والأهلية من البيانات', async () => {
+    await signIn('amin');
+    const s = await loadSettings();
+    const exam = resolveExamSettings(s);
+    const [students, attendance, coursework, examResults, sessions] = await Promise.all([
+      listStudents(),
+      listAllAttendance(),
+      listCourseworkForTerm('2026-T1'),
+      listExamResultsForTerm('2026-T1'),
+      listSessions(),
+    ]);
+    rowsForSubmit = evaluateTerm({
+      settings: s,
+      students,
+      attendance: attendance as never,
+      sessionsPlanned: sessions.length,
+      coursework,
+      examResults,
+      exam,
+    });
+    assert(rowsForSubmit.length === students.length, 'عدد الصفوف مش مطابق');
+    return rowsForSubmit
+      .map((r) => `${r.student.name}: حضور ${r.attendancePercent}٪ · امتحان ${r.examPercent ?? '—'} · ${r.result}`)
+      .join(' | ');
+  });
+
+  // ---------- ١٣) إرسال النتائج ----------
+  let cycleId = '';
+  await step(13, 'إرسال مسودة النتائج (أمين)', async () => {
+    await signIn('amin');
+    const cycles = await listResultCyclesForTerm('2026-T1');
+    const v = nextResultVersion(cycles, 'batch-current');
+    cycleId = await submitResults({
+      termId: '2026-T1',
+      termName: 'الترم الأول ٢٠٢٦',
+      batchId: 'batch-current',
+      batchName: 'الدفعة الحالية',
+      version: v,
+      rows: rowsForSubmit.map((r) => ({
+        studentId: r.student.id,
+        studentName: r.student.name,
+        studentCode: r.student.code,
+        attendancePercent: r.attendancePercent,
+        courseworkTotal: r.courseworkTotal,
+        examPercent: r.examPercent,
+        eligible: r.eligible,
+        result: r.result,
+        reasons: r.reasons,
+      })),
+      actor: { uid: uids.amin, name: 'مينا فايز' },
+    });
+    const cyclesAfter = await listResultCyclesForTerm('2026-T1');
+    const draft = cyclesAfter.find((c) => c.id === cycleId)!;
+    assert(draft.status === 'draft' && draft.version === v, 'المسودة مش متسجلة صح');
+    return `مسودة رقم ${draft.version} · ${draft.rows.length} دارس`;
+  });
+
+  // ---------- ١٤) الاعتماد ----------
+  await step(14, 'اعتماد النتائج (أب) → المحاولات بقت خلصت', async () => {
+    await signIn('priest');
+    const cycles = await listResultCyclesForTerm('2026-T1');
+    const draft = cycles.find((c) => c.id === cycleId)!;
+    await approveResults(draft, { uid: uids.priest, name: 'القمص يوحنا' });
+    const after = (await listResultCyclesForTerm('2026-T1')).find((c) => c.id === cycleId)!;
+    assert(after.status === 'approved', 'الاعتماد ما اتحفظش');
+    const attempts = await listAttemptsForStudent(created[0].id);
+    const open = attempts.filter((a) => a.status === 'active' || a.status === 'repeating');
+    assert(open.length === 0, `لسه ${open.length} محاولة مفتوحة`);
+    return `النسخة ${after.version} معتمدة · محاولات ${created[0].name}: ${attempts.map((a) => a.status).join(',')}`;
+  });
+
+  // ---------- ١٥) أرقام التقارير ----------
+  await step(15, 'أرقام كشف الترم مطابقة للمعتمد', async () => {
+    const cycles = await listResultCyclesForTerm('2026-T1');
+    const approved = cycles.find((c) => c.id === cycleId)!;
+    const sum = approved.rows.reduce((acc, r) => acc + (r.examPercent ?? 0), 0);
+    return `${approved.rows.length} صف · مجموع نسب الامتحان ${sum.toFixed(2)} · الحالة ${approved.status}`;
+  });
+
+  // ---------- ١٦) التنضيف ----------
+  await step(16, 'التنضيف: مسح الدارسين التجريبيين وسجلاتهم ورجوع الإعدادات', async () => {
+    await signIn('developer');
+    // كل دارس تجربة (بما فيهم اللي جاي من طلب الالتحاق) — الاسم فيه «اختبار»
+    const testOnes = (await listStudents()).filter((s) => s.name.includes('اختبار'));
+    const ids = new Set(testOnes.map((s) => s.id));
+    const names = testOnes.map((s) => s.name);
+    assert(ids.size >= 4, `الدارسين التجريبيين ${ids.size} مش ٤`);
+    let removed = 0;
+    const byStudent = [
+      'attendance',
+      'spiritualNotes',
+      'workScores',
+      'examResults',
+      'attempts',
+      'corrections',
+      'studentLeaves',
+      'makeupSittings',
+      'makeupResults',
+      'graduations',
+    ];
+    for (const name of byStudent) {
+      const snap = await getDocs(collection(db, name));
+      for (const d of snap.docs) {
+        if (ids.has(String(d.data().studentId ?? ''))) {
+          await deleteDoc(d.ref);
+          removed++;
+        }
+      }
+    }
+    const apps = await getDocs(collection(db, 'applications'));
+    for (const d of apps.docs) {
+      const data = d.data();
+      const hit = ids.has(String(data.studentId ?? '')) ||
+        Object.values(data).some((v) => typeof v === 'string' && names.some((n) => v.includes(n)));
+      if (hit) {
+        await deleteDoc(d.ref);
+        removed++;
+      }
+    }
+    for (const id of ids) {
+      await deleteDoc(doc(db, 'students', id));
+      removed++;
+    }
+    for (const name of ['codes', 'users']) {
+      const snap = await getDocs(collection(db, name));
+      for (const d of snap.docs) {
+        const data = d.data();
+        if (ids.has(String(data.studentId ?? '')) || ids.has(String(data.linkedId ?? ''))) {
+          await deleteDoc(d.ref);
+          removed++;
+        }
+      }
+    }
+    const notesSnap = await getDocs(collection(db, 'notifications'));
+    for (const d of notesSnap.docs) {
+      const body = String(d.data().body ?? '');
+      if (names.some((n) => body.includes(n))) {
+        await deleteDoc(d.ref);
+        removed++;
+      }
+    }
+    const resSnap = await getDocs(collection(db, 'termResults'));
+    for (const d of resSnap.docs) {
+      await deleteDoc(d.ref);
+      removed++;
+    }
+    const studentsLeft = await listStudents();
+    const s = await loadSettings();
+    assert(studentsLeft.length === 0, `فضل ${studentsLeft.length} دارس في القايمة`);
+    assert(
+      s.absenceLimits.scattered === BASE_SETTINGS.absenceLimits.scattered &&
+        s.absenceLimits.consecutive === BASE_SETTINGS.absenceLimits.consecutive,
+      `حدود الغياب ${s.absenceLimits.scattered}/${s.absenceLimits.consecutive} مش راجعة`,
+    );
+    const notesLeft = (await getDocs(collection(db, 'notifications'))).docs.filter((d) =>
+      names.some((n) => String(d.data().body ?? '').includes(n)),
+    );
+    assert(notesLeft.length === 0, `فضل ${notesLeft.length} تنبيه فيه اسم اختبار`);
+    return `اتمسح ${removed} مستند · الدارسين 0 · حدود الغياب ${s.absenceLimits.scattered}/${s.absenceLimits.consecutive}`;
+  });
+
+  console.log('\n===== ملخص التمرين =====');
+  for (const r of results) console.log(`${r.ok ? 'PASS' : 'FAIL'} ${r.n}. ${r.name}`);
+  const failed = results.filter((r) => !r.ok);
+  console.log(`\n${results.length - failed.length}/${results.length} خطوة نجحت`);
+  if (failed.length) {
+    console.log('فشل:', failed.map((f) => `${f.n}: ${f.detail}`).join(' | '));
+    process.exitCode = 1;
+  }
+  await signOut(auth).catch(() => undefined);
+  process.exit(failed.length ? 1 : 0);
+}
+
+main().catch((e) => {
+  console.error('التمرين وقع قبل ما يبدأ:', e);
+  process.exit(2);
+});

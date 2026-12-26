@@ -146,7 +146,8 @@ export async function writeExamMark(
     studentId: input.studentId,
     subjectKey: input.subjectKey,
     newMark: input.mark,
-    requestId: input.requestId,
+    // الحقل الاختياري ميتكتبش فاضي: Firestore بيرفض undefined
+    ...(input.requestId ? { requestId: input.requestId } : {}),
     decidedBy: actor.uid,
     decidedByName: actor.name,
     at: serverTimestamp(),

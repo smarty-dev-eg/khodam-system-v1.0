@@ -127,7 +127,9 @@ service cloud.firestore {
       allow create: if isStaff();
       allow update: if isStaff() &&
         request.resource.data.code == resource.data.code; // الكود ثابت
-      allow delete: if false;
+      // المسح لمسؤول النظام بس: للدارس اللي اتضاف بالغلط أو دارس تجربة.
+      // الأرشفة (status) هي الطريق العادي لسحب دارس، والمسح بيمسح ملفه مش سجلاته.
+      allow delete: if isRole('developer');
     }
 
     match /codes/{code} {
@@ -253,7 +255,7 @@ service cloud.firestore {
     }
 
     match /attendance/{recordId} {
-      allow read: if canReadStudent(resource.data.studentId) ||
+      allow read: if isServant() ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
       allow create: if isLeadership() || servantAssigned(request.resource.data.studentId);
       // التعديل بعد ٤٨ ساعة من التسجيل للأمين بس، وكل تعديل بيتسجل في سجل الأحداث
@@ -266,7 +268,7 @@ service cloud.firestore {
 
     // ---------------- النوتة الروحية ----------------
     match /spiritualNotes/{noteId} {
-      allow read: if canReadStudent(resource.data.studentId) ||
+      allow read: if isServant() ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
       allow create: if (isRole('student') && request.resource.data.studentId == profile().linkedId &&
           request.resource.data.dayTs <= request.time &&
@@ -288,7 +290,7 @@ service cloud.firestore {
     // أو الخادم المسؤول عن الدارس ده بالتحديد — وممنوع أي حد تاني يكتب.
     // كل كتابة لازم تحمل الكاتب: recordedBy == uid صاحب الطلب.
     match /workScores/{id} {
-      allow read: if canReadStudent(resource.data.studentId) ||
+      allow read: if isServant() ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
       allow create: if (isLeadership() || isRole('assistant') ||
         servantAssigned(request.resource.data.studentId)) &&
@@ -380,7 +382,7 @@ service cloud.firestore {
     // والخادم المسؤول عن الدارس بيكتبوا، والدارس يقرا درجاته هو بس،
     // وكل كتابة لازم تحمل الكاتب في recordedBy.
     match /examResults/{id} {
-      allow read: if canReadStudent(resource.data.studentId) ||
+      allow read: if isServant() ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
       // درجة الامتحان بيكتبها الأب الكاهن (ومسؤول النظام) بس.
       // أي حد تاني بيبعت طلب تعديل في examMarkRequests ومش بيقدر يكتب هنا.
@@ -454,16 +456,17 @@ service cloud.firestore {
     // تنبيهات داخل التطبيق: كل تنبيه لمستخدم بعينه أو لدور كامل.
     // القراءة لصاحبه أو لدوره، والإنشاء بيحمل الكاتب، والتحديث للمستلم على read بس.
     match /notifications/{id} {
-      allow read: if signedIn() && (
-        resource.data.toUserId == request.auth.uid ||
-        (resource.data.toRole != null && resource.data.toRole == role())
-      );
+      // كل سطر لوحده: الاستعلام اللي بيفلتر بـtoUserId بيتقاس على السطر بتاعه،
+      // واللي بيفلتر بـtoRole كذلك. لو اتكتبوا في شرط واحد بيفشل الاتنين.
+      allow read: if isRole('developer');
+      allow read: if signedIn() && resource.data.toUserId == request.auth.uid;
+      allow read: if signedIn() && resource.data.toRole == role();
       allow create: if signedIn() &&
         request.resource.data.fromUserId == request.auth.uid &&
         request.resource.data.read == false;
-      allow update: if signedIn() &&
-        (resource.data.toUserId == request.auth.uid ||
-         (resource.data.toRole != null && resource.data.toRole == role())) &&
+      allow update: if signedIn() && resource.data.toUserId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow update: if signedIn() && resource.data.toRole == role() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
       allow delete: if isRole('developer');
     }

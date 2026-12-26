@@ -1,4 +1,4 @@
-import { doc, updateDoc } from 'firebase/firestore';
+import { doc, runTransaction } from 'firebase/firestore';
 import { db } from './firebase';
 import { notifyRole, notifyUser } from './notifications';
 import type { AttendanceRecord, Student } from './types';
@@ -92,10 +92,19 @@ export async function maybeRaiseAbsenceAlert(
   standing: Standing,
   actor: { uid: string; name: string },
 ): Promise<boolean> {
-  const previous = student.absenceAlertLevel ?? 'ok';
-  if (RANK[standing.status] <= RANK[previous]) return false;
+  if (RANK[standing.status] <= RANK[student.absenceAlertLevel ?? 'ok']) return false;
 
-  await updateDoc(doc(db, 'students', student.id), { absenceAlertLevel: standing.status });
+  // القرار بيتاخد من الداتابيز نفسها مش من نسخة الشاشة: لو الشاشة قديمة،
+  // أو الدالة اتنادت مرتين على نفس الحفظ، الإشعار ما يتكررش.
+  const raised = await runTransaction(db, async (tx) => {
+    const ref = doc(db, 'students', student.id);
+    const snap = await tx.get(ref);
+    const previous = ((snap.data()?.absenceAlertLevel as string | undefined) ?? 'ok') as StandingStatus;
+    if (RANK[standing.status] <= RANK[previous]) return false;
+    tx.update(ref, { absenceAlertLevel: standing.status });
+    return true;
+  });
+  if (!raised) return false;
 
   const title =
     standing.status === 'over' ? 'دارس عدّى حد الغياب' : 'دارس قرب من حد الغياب';
