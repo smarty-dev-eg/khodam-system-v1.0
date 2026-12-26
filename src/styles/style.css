@@ -619,14 +619,19 @@ table tbody tr:hover { background: var(--paper-2); }
     justify-content: space-around; align-items: stretch;
   }
   .mobile-nav-btn {
-    flex: 1; background: transparent; border: none; color: var(--gray-700);
+    flex: 1 1 0; min-width: 0; background: transparent; border: none; color: var(--gray-700);
     display: flex; flex-direction: column; align-items: center; justify-content: center;
-    gap: 2px; padding: 6px 4px; font-size: 0.72rem; font-weight: 600; cursor: pointer;
-    border-radius: var(--radius-sm);
+    gap: 2px; padding: 6px 2px; font-size: 0.72rem; font-weight: 600; cursor: pointer;
+    border-radius: var(--radius-sm); overflow: hidden;
   }
   .mobile-nav-btn.active { color: var(--navy); background: rgba(201, 162, 39, 0.14); font-weight: 700; }
   .mobile-nav-icon { font-size: 1.15rem; line-height: 1.1; }
-  .mobile-nav-label { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 72px; }
+  /* اللزق كان بسبب إن الزر مابيصغرش أقل من عرض النص: دلوقتي كل زر بياخد
+     نفس المساحة بالظبط والنص بيتقصّر بـ«…» جواه. */
+  .mobile-nav-label {
+    display: block; width: 100%; max-width: 100%; text-align: center;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  }
   body.has-mobile-nav .container { padding-bottom: 84px; }
   body.has-mobile-nav footer { padding-bottom: 76px; }
 }

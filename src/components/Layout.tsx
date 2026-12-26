@@ -79,6 +79,7 @@ export default function Layout() {
     ...(profile.role === 'student'
       ? [
           { to: '/app/my', label: 'ملفي الدراسي', icon: 'chart' as const },
+          { to: '/app/path', label: 'المسار الدراسي', icon: 'layers' as const },
           { to: '/app/note', label: 'النوتة الروحية', icon: 'book' as const },
         ]
       : []),
@@ -150,7 +151,8 @@ export default function Layout() {
       ]
     : [];
 
-  const mobileItems = [...daily, ...admin].slice(0, 5);
+  // شريط الموبايل ٥ عناصر بس: المسار الدراسي بيفضل في القايمة الجانبية عشان اللزق.
+  const mobileItems = [...daily, ...admin].filter((i) => i.to !== '/app/path').slice(0, 5);
   const canSearch = can.manageStudents(profile.role);
 
   const search = (e: React.FormEvent) => {

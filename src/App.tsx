@@ -26,6 +26,7 @@ import MyRecord from './pages/MyRecord';
 import Backup from './pages/Backup';
 import ApprovalCenter from './pages/ApprovalCenter';
 import DecisionsLog from './pages/DecisionsLog';
+import StudentPath from './pages/StudentPath';
 import Reports from './pages/Reports';
 import Attempts from './pages/Attempts';
 import Applications from './pages/Applications';
@@ -104,6 +105,7 @@ export default function App() {
         <Route path="schedule" element={<ExamSchedule />} />
         <Route path="requests" element={<MarkRequests />} />
         <Route path="my" element={<MyRecord />} />
+        <Route path="path" element={<StudentPath />} />
         <Route path="backup" element={<Backup />} />
         <Route path="approvals" element={<ApprovalCenter />} />
         <Route path="decisions" element={<DecisionsLog />} />
