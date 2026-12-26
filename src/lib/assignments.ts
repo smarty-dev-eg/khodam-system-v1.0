@@ -12,6 +12,7 @@ import {
 } from 'firebase/firestore';
 import { auth, db } from './firebase';
 import { scopeFields } from './scope';
+import { notifyUser } from './notifications';
 import type { Student } from './types';
 
 /**
@@ -131,6 +132,7 @@ export async function submitAssignment(
   const trimmed = text.trim();
   if (trimmed.length < 3) throw new Error('اكتب نص التسليم (٣ حروف على الأقل).');
   const submittedAt = new Date().toISOString();
+  const scope = await scopeFields(student.id);
   await setDoc(
     doc(db, 'assignmentSubmissions', submissionId(assignment.id, student.id)),
     {
@@ -141,10 +143,28 @@ export async function submitAssignment(
       submittedAt,
       status: submissionStatus(submittedAt, assignment.dueDate),
       score: null,
-      ...(await scopeFields(student.id)),
+      ...scope,
     },
     { merge: true },
   );
+  // تسليم جديد = واجب محتاج تقييم، فخادم الدارس بياخد تنبيه (§16.2)
+  if (scope.servantIds.length) {
+    const actor = { uid: auth.currentUser?.uid ?? student.id, name: student.name };
+    await Promise.all(
+      scope.servantIds.map((uid) =>
+        notifyUser(
+          {
+            toUserId: uid,
+            title: 'تسليم يحتاج تقييم',
+            body: `${student.name} سلّم «${assignment.title}»`,
+            kind: 'assignmentReview',
+            link: '/app/assignments',
+          },
+          actor,
+        ).catch(() => undefined),
+      ),
+    );
+  }
 }
 
 /** تقييم الخادم — الدرجة بين صفر والدرجة العظمى، والرسالة بتقول الحد. */

@@ -20,6 +20,7 @@ const KIND_LABEL: Record<string, string> = {
   result: 'نتيجة',
   noteReview: 'نوتة للمراجعة',
   duty: 'تكليف',
+  assignmentReview: 'تسليم يحتاج تقييم',
 };
 
 export default function Notifications() {

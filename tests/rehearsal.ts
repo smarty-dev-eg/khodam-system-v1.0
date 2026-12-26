@@ -1059,7 +1059,16 @@ async function main() {
     assert(sub && sub.text.includes('حضّرت'), 'التسليم مش مسجل');
     assert(sub!.status === 'submitted', `حالة التسليم ${sub!.status}`);
 
+    // تسليم جديد بينبّه خادم الدارس (§16.2)
+    await signIn('servant');
+    const reviewNotes = await getDocs(
+      query(collection(db, 'notifications'), where('toUserId', '==', uids.servant), where('kind', '==', 'assignmentReview')),
+    );
+    assert(reviewNotes.size >= 1, 'مفيش تنبيه للخادم إن فيه تسليم محتاج تقييم');
+    assert(String(reviewNotes.docs[0].data().body ?? '').includes('تحضير درس التمرين'), 'التنبيه مش فيه اسم التكليف');
+
     // الدارس ممنوع يقيّم نفسه أو يقرا تسليم غيره
+    await signInWithEmailAndPassword(auth, 'test1@rehearsal.test', PASS);
     let studentGraded = false;
     try {
       await gradeSubmission(sub!, assignment, 10, { uid, name: mine.name });

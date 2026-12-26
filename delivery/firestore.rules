@@ -1,0 +1,574 @@
+rules_version = '2';
+
+// نظام إعداد خدام — القاعدة العامة: كل حاجة ممنوعة إلا اللي مكتوب إنها مسموحة.
+// الدور: custom claim لو موجود، وإلا مستند users (النواة شغالة على مستند users
+// لحد ما السكربت/Cloud Function تحط الـ claims).
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function profile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function role() {
+      // الكلايم لو موجود، وإلا الدور من مستند users (النواة شغالة على المستند)
+      return request.auth.token.keys().hasAny(['role'])
+        ? request.auth.token.role
+        : profile().role;
+    }
+
+    function isRole(r) { return signedIn() && role() == r; }
+
+    function isStaff() {
+      return signedIn() && role() in ['amin', 'assistant', 'priest', 'developer'];
+    }
+
+    function isServant() {
+      return signedIn() && role() in ['servant', 'amin', 'assistant', 'priest', 'developer'];
+    }
+
+    function isLeadership() {
+      return signedIn() && role() in ['amin', 'priest', 'developer'];
+    }
+
+    function isOwner(uid) { return signedIn() && request.auth.uid == uid; }
+
+    // الإسناد: الخادم بيشوف دارس معيّن بس لو متسجل في servantIds بتاع الدارس
+    // أو في servantIds بتاع دفعته. غير كده ممنوع، حتى لو من نفس الدفعة.
+    function studentOf(studentId) {
+      return get(/databases/$(database)/documents/students/$(studentId)).data;
+    }
+
+    function servantAssigned(studentId) {
+      return isRole('servant') && (
+        request.auth.uid in studentOf(studentId).get('servantIds', []) ||
+        request.auth.uid in get(
+          /databases/$(database)/documents/batches/$(studentOf(studentId).batchId)
+        ).data.get('servantIds', [])
+      );
+    }
+
+    function assistantOfBatch(studentId) {
+      return isRole('assistant') && studentOf(studentId).batchId == profile().get('batchId', '');
+    }
+
+    /** مين يقدر يقرا بيانات دارس: القيادة، أو الخادم المسؤول، أو المساعد في نفس الدفعة. */
+    function canReadStudent(studentId) {
+      return isLeadership() || servantAssigned(studentId) || assistantOfBatch(studentId);
+    }
+
+    function activeAccount() {
+      return signedIn() && (request.auth.token.role != null || profile().status == 'active');
+    }
+
+    // ---------------- أول تشغيل ----------------
+    // مستند meta/bootstrap بيتكتب مرة واحدة مع أول حساب مطور، وبوجوده الباب بيتقفل.
+    match /meta/{docId} {
+      allow read: if true;
+      allow create: if docId == 'bootstrap' &&
+        request.auth != null &&
+        !exists(/databases/$(database)/documents/meta/bootstrap) &&
+        getAfter(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'developer';
+      allow update, delete: if false;
+    }
+
+    // ---------------- users ----------------
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isRole('priest') || isRole('developer') || isRole('amin');
+      // الإنشاء: القيادة تنشئ أي دور غير developer، وأمين الخدمة والموظفون
+      // ينشئون دارس/خادم بس، وأول حساب مطور له بابه الخاص.
+      allow create: if
+        ((isRole('priest') || isRole('developer')) &&
+          request.resource.data.role in ['student', 'servant', 'amin', 'assistant', 'priest']) ||
+        (isRole('amin') && request.resource.data.role in ['student', 'servant']) ||
+        (isStaff() && request.resource.data.role in ['student', 'servant']) ||
+        // أول حساب مطور بس، وطول ما مستند meta/bootstrap مش موجود
+        (request.auth.uid == uid &&
+         request.resource.data.role == 'developer' &&
+         !exists(/databases/$(database)/documents/meta/bootstrap));
+      // التحديث: القيادة تعدّل أي حساب. أمين الخدمة يعدّل غيره بشرط
+      // ما يغيّرش الدور (مفيش تصعيد صلاحيات من نفسه ولا لغيره)،
+      // وصاحب الحساب نفسه مالوش أي مسار تحديث — فمستحيل يرفع دوره.
+      allow update: if
+        isRole('priest') ||
+        isRole('developer') ||
+        (isRole('amin') &&
+          request.auth.uid != uid &&
+          request.resource.data.role == resource.data.role);
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- جدول الأدوار ----------------
+    // الأدوار والصلاحيات بقت بيانات. القراءة للقيادة، والكتابة للأب الكاهن
+    // ومسؤول النظام. القواعد الحاكمة للوصول لسه نموذج الأدوار الستة.
+    match /roles/{roleId} {
+      allow read: if isLeadership();
+      allow create, update: if isRole('priest') || isRole('developer');
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- سجلات الخدام ----------------
+    // استمارة الخادم (الأدوار ومصفوفة الصلاحيات) — للقيادة فقط.
+    // دي مجموعة جديدة؛ نموذج الأدوار الستة نفسه ما اتغيرش.
+    match /servants/{servantId} {
+      allow read: if isLeadership();
+      allow create, update: if isLeadership();
+      allow delete: if isRole('developer') || isRole('priest');
+    }
+
+    // ---------------- students ----------------
+    match /students/{studentId} {
+      allow read: if canReadStudent(studentId) ||
+        (isRole('student') && profile().linkedId == studentId);
+      allow create: if isStaff();
+      allow update: if isStaff() &&
+        request.resource.data.code == resource.data.code; // الكود ثابت
+      // المسح لمسؤول النظام بس: للدارس اللي اتضاف بالغلط أو دارس تجربة.
+      // الأرشفة (status) هي الطريق العادي لسحب دارس، والمسح بيمسح ملفه مش سجلاته.
+      allow delete: if isRole('developer');
+    }
+
+    match /codes/{code} {
+      allow read: if isStaff();
+      allow create: if isStaff();
+      allow update: if isStaff();
+      allow delete: if isRole('developer') || isRole('priest');
+    }
+
+    match /counters/{counterId} {
+      allow read: if isStaff();
+      allow write: if isStaff();
+    }
+
+    // ---------------- التخرج ----------------
+    // قرار إتمام الدراسة بيتكتب مرة واحدة بيد الأب الكاهن أو مسؤول النظام،
+    // وملف الخريج بيفضل في الأرشيف (مفيش حذف).
+    match /graduations/{id} {
+      allow read: if isServant();
+      allow create: if (isRole('priest') || isRole('developer')) &&
+        request.resource.data.note is string &&
+        request.resource.data.note.size() >= 4 &&
+        request.resource.data.approvedBy == request.auth.uid;
+      allow update: if false;
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- سريان السياسات ----------------
+    // سجل غير قابل للتعديل: كل تغيير سياسة بيتكتب مرة واحدة بتاريخ سريانه
+    // وصاحب قراره وسببه. مفيش تحديث، والحذف لمسؤول النظام بس.
+    match /policyVersions/{id} {
+      allow read: if isServant();
+      allow create: if (isRole('priest') || isRole('developer')) &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() >= 6 &&
+        request.resource.data.effectiveFrom is string;
+      allow update: if false;
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- امتحانات التخلفات ----------------
+    // لجنة منفصلة عن جدول الامتحانات، ودرجة التخلف مستند مستقل مربوط بالمحاولة.
+    // الدرجة الأصلية في examResults ما بتتغيرش من هنا.
+    match /makeupSittings/{id} {
+      allow read: if isServant();
+      allow create, update: if isRole('amin') || isRole('priest') || isRole('developer');
+      allow delete: if isRole('developer');
+    }
+
+    match /makeupResults/{id} {
+      allow read: if isServant();
+      allow create, update: if isRole('amin') || isRole('priest') || isRole('developer');
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- مركز الطلبات (التصحيح والتظلمات) ----------------
+    // صاحب الطلب بيكتب طلبه بنفسه وبحالة «جديد» بس، والمسؤولون بيراجعوا ويقرروا.
+    // مفيش أي مسار هنا بيعدّل سجل رسمي: التعديل بيتم من شاشة السجل،
+    // والمركز بيسجل الطلب وقراره وتنفيذه في سجله هو.
+    match /corrections/{requestId} {
+      allow read: if isServant() || request.auth.uid == resource.data.requesterUid;
+      allow create: if signedIn() &&
+        request.resource.data.state == 'new' &&
+        request.resource.data.requesterUid == request.auth.uid &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() >= 6 &&
+        request.resource.data.target is string &&
+        request.resource.data.target.size() >= 3;
+      allow update: if isStaff();
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- سجل التأجيل والانقطاع والعودة ----------------
+    // كل طلب بيتسجل بسببه وقراره، ومفيش حذف: التاريخ القديم بيفضل زي ما هو.
+    // الموافقة هي اللي بتغيّر حالة الدارس، والقرار بيتكتب باسم صاحبه.
+    match /studentLeaves/{leaveId} {
+      allow read: if isServant() ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create: if isStaff() &&
+        request.resource.data.decision == 'pending' &&
+        request.resource.data.reason is string &&
+        request.resource.data.reason.size() >= 4;
+      allow update: if isStaff();
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- المحاولات ----------------
+    // محاولة = دارس + كتاب + ترم. أعمال السنة والامتحانات بتتعلق بالمحاولة،
+    // فإعادة الدارس بتبقى محاولة جديدة بدل ما تكتب فوق القديمة.
+    match /attempts/{id} {
+      allow read: if isServant() ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create, update: if isRole('amin') || isRole('priest') || isRole('developer');
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- الدفعات والمنهج ----------------
+    match /batches/{id} {
+      allow read: if signedIn();
+      allow write: if isRole('priest') || isRole('developer');
+    }
+
+    match /books/{id} {
+      allow read: if signedIn();
+      allow write: if isRole('priest') || isRole('developer');
+    }
+
+    match /terms/{id} {
+      allow read: if signedIn();
+      allow write: if isRole('priest') || isRole('developer');
+    }
+
+    match /offerings/{id} {
+      allow read: if signedIn();
+      allow write: if isLeadership();
+    }
+
+    // ---------------- الحضور ----------------
+    match /sessions/{id} {
+      // الدارس محتاج يقرا حصص الدفعة عشان نسبة حضوره تتحسب صح في شاشته (§17.1).
+      // مستند الحصة مافيهوش بيانات شخصية: دفعة وتاريخ ومحاضرات.
+      allow read: if isServant() || isRole('student');
+      allow create, update: if isServant();
+      allow delete: if isRole('developer');
+    }
+
+    match /attendance/{recordId} {
+      allow read: if isLeadership() || isRole('assistant') ||
+        (isRole('servant') && request.auth.uid in resource.data.servantIds) ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create: if isLeadership() || servantAssigned(request.resource.data.studentId);
+      // التعديل بعد ٤٨ ساعة من التسجيل للأمين بس، وكل تعديل بيتسجل في سجل الأحداث
+      allow update: if (isLeadership() ||
+        (servantAssigned(resource.data.studentId) &&
+         request.time.toMillis() - resource.data.recordedAt.toMillis() < 172800000)) &&
+        request.resource.data.studentId == resource.data.studentId;
+      allow update: if isLeadership() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['servantIds', 'batchId']);
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- النوتة الروحية ----------------
+    match /spiritualNotes/{noteId} {
+      allow read: if isLeadership() || isRole('assistant') ||
+        (isRole('servant') && request.auth.uid in resource.data.servantIds) ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create: if (isRole('student') && request.resource.data.studentId == profile().linkedId &&
+          request.resource.data.dayTs <= request.time &&
+          request.resource.data.dayTs >= request.time - duration.value(2, 'd'))
+        || isLeadership() || servantAssigned(request.resource.data.studentId);
+      allow update: if
+        (isRole('student') && resource.data.studentId == profile().linkedId &&
+          resource.data.status != 'reviewed' &&
+          request.resource.data.studentId == resource.data.studentId &&
+          request.resource.data.dayTs <= request.time &&
+          request.resource.data.dayTs >= request.time - duration.value(2, 'd'))
+        || isLeadership() || servantAssigned(request.resource.data.studentId);
+      allow update: if isLeadership() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['servantIds', 'batchId']);
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- أعمال السنة ----------------
+    // درجة بند واحد لكل دارس في الترم. القراءة: القيادة والخادم المسؤول،
+    // والدارس يقرا درجاته هو بس. الكتابة: أمين الخدمة/الأب الكاهن/مسؤول النظام،
+    // أو الخادم المسؤول عن الدارس ده بالتحديد — وممنوع أي حد تاني يكتب.
+    // كل كتابة لازم تحمل الكاتب: recordedBy == uid صاحب الطلب.
+    match /workScores/{id} {
+      allow read: if isLeadership() || isRole('assistant') ||
+        (isRole('servant') && request.auth.uid in resource.data.servantIds) ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create: if (isLeadership() || isRole('assistant') ||
+        servantAssigned(request.resource.data.studentId)) &&
+        request.resource.data.recordedBy == request.auth.uid;
+      allow update: if (isLeadership() || isRole('assistant') ||
+        servantAssigned(resource.data.studentId)) &&
+        request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.recordedBy == request.auth.uid;
+      allow update: if isLeadership() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['servantIds', 'batchId']);
+      allow delete: if isRole('developer');
+    }
+
+    match /workSchedule/{id} {
+      allow read: if signedIn();
+      allow write: if isLeadership();
+    }
+
+    match /exams/{id} {
+      allow read: if isServant();
+      allow write: if isLeadership();
+    }
+
+    // ---------------- جدول الامتحانات ----------------
+    // أمين الخدمة (ومسؤول النظام) بيعمل مسودة، والأب الكاهن بيعتمدها.
+    // بعد الاعتماد النسخة مقفولة: مفيش تحديث ليها خالص، والتعديل بيبقى نسخة جديدة.
+    // الدارس بيقرا النسخة المعتمدة بس.
+    match /examSchedules/{id} {
+      allow read: if isServant() ||
+        (isRole('student') && resource.data.status == 'approved');
+      allow create: if (isRole('amin') || isRole('developer')) &&
+        request.resource.data.status == 'draft' &&
+        request.resource.data.createdBy == request.auth.uid;
+      allow update: if resource.data.status == 'draft' && (
+        ((isRole('amin') || isRole('developer')) && request.resource.data.status == 'draft') ||
+        (isRole('priest') && request.resource.data.status == 'approved' &&
+         request.resource.data.days == resource.data.days &&
+         request.resource.data.version == resource.data.version &&
+         request.resource.data.bookId == resource.data.bookId &&
+         request.resource.data.termId == resource.data.termId)
+      );
+      allow delete: if isRole('developer');
+    }
+
+    // طلب الالتحاق: المتقدم بيسجل من غير حساب، وبياخد رمز متابعة هو نفسه معرّف
+    // المستند. اللي معاه الرمز بيقرا طلبه بس، والخدام بيشوفوا الكل ويحركوا الحالة.
+    // المتقدم ما بيقدرش يغيّر حالته ولا سجل الطلب — الإنشاء بحالة «جديد» بس.
+    match /applications/{code} {
+      allow read: if true;
+      allow create: if request.resource.data.state == 'new' &&
+        request.resource.data.code == code &&
+        code.matches('^APL-[2-9A-HJKMNP-Z]{8}$') &&
+        request.resource.data.applicant.name is string &&
+        request.resource.data.applicant.name.size() >= 6 &&
+        request.resource.data.applicant.phone is string &&
+        request.resource.data.applicant.phone.size() >= 8 &&
+        request.resource.data.applicant.phone.size() <= 20 &&
+        request.resource.data.history.size() == 3;
+      allow update: if isStaff();
+      allow delete: if isRole('developer');
+    }
+
+    // نتائج الترم بدورة اعتماد: الأمين بيبعت مسودة، والأب الكاهن بيعتمدها،
+    // وبعد الاعتماد النسخة مقفولة — التعديل بيبقى نسخة جديدة برقم أكبر.
+    // الأرقام جوه الصفوف صورة من الحساب وقت الإرسال، والقواعد بتمنع تغييرها
+    // وقت الاعتماد، فالمعتمد شاهد على اللي اتسلّم بالظبط.
+    match /termResults/{id} {
+      allow read: if isServant();
+      allow create: if (isRole('amin') || isRole('developer')) &&
+        request.resource.data.status == 'draft' &&
+        request.resource.data.submittedBy == request.auth.uid;
+      allow update: if resource.data.status == 'draft' && (
+        ((isRole('amin') || isRole('developer')) &&
+         request.resource.data.status == 'draft' &&
+         request.resource.data.version == resource.data.version &&
+         request.resource.data.termId == resource.data.termId &&
+         request.resource.data.batchId == resource.data.batchId) ||
+        (isRole('priest') &&
+         request.resource.data.status == 'approved' &&
+         request.resource.data.rows == resource.data.rows &&
+         request.resource.data.counts == resource.data.counts &&
+         request.resource.data.version == resource.data.version &&
+         request.resource.data.termId == resource.data.termId &&
+         request.resource.data.batchId == resource.data.batchId &&
+         request.resource.data.submittedBy == resource.data.submittedBy)
+      );
+      allow delete: if isRole('developer');
+    }
+
+    // درجة المادة = درجة الامتحان بس. نفس شكل workScores: القيادة والمساعد
+    // والخادم المسؤول عن الدارس بيكتبوا، والدارس يقرا درجاته هو بس،
+    // وكل كتابة لازم تحمل الكاتب في recordedBy.
+    match /examResults/{id} {
+      allow read: if isLeadership() || isRole('assistant') ||
+        (isRole('servant') && request.auth.uid in resource.data.servantIds) ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      // درجة الامتحان بيكتبها الأب الكاهن (ومسؤول النظام) بس.
+      // أي حد تاني بيبعت طلب تعديل في examMarkRequests ومش بيقدر يكتب هنا.
+      allow create: if (isRole('priest') || isRole('developer')) &&
+        request.resource.data.recordedBy == request.auth.uid;
+      allow update: if (isRole('priest') || isRole('developer')) &&
+        request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.recordedBy == request.auth.uid;
+      allow update: if isLeadership() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['servantIds', 'batchId']);
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- طلبات تعديل درجات الامتحانات ----------------
+    // الخادم/الأمين/المساعد بيبعتوا طلب (الدارس + المادة + الدرجة الجديدة + السبب)
+    // وحالته pending. مفيش حد غير الأب الكاهن بيغيّر الحالة، وبس من pending
+    // لقرار نهائي، ومن غير ما يغيّر بيانات الطلب نفسه.
+    match /examMarkRequests/{id} {
+      allow read: if isRole('priest') || isRole('developer') ||
+        (signedIn() && resource.data.requestedBy == request.auth.uid);
+      allow create: if (isRole('servant') || isRole('amin') || isRole('assistant')) &&
+        request.resource.data.status == 'pending' &&
+        request.resource.data.requestedBy == request.auth.uid;
+      allow update: if isRole('priest') &&
+        resource.data.status == 'pending' &&
+        request.resource.data.status in ['approved', 'rejected'] &&
+        request.resource.data.requestedBy == resource.data.requestedBy &&
+        request.resource.data.newMark == resource.data.newMark &&
+        request.resource.data.studentId == resource.data.studentId &&
+        request.resource.data.subjectKey == resource.data.subjectKey;
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- الاعتماد والأهلية ----------------
+    match /approvals/{id} {
+      allow read: if isLeadership() ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create: if (isRole('amin') && request.resource.data.stage == 'initial') ||
+        (isRole('priest') && request.resource.data.stage == 'final') ||
+        isRole('developer');
+      allow update, delete: if false;
+    }
+
+    match /eligibilityDecisions/{id} {
+      allow read: if isLeadership() ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create: if isLeadership();
+      allow update, delete: if isRole('developer');
+    }
+
+    match /studentRecords/{studentId} {
+      allow read: if isLeadership() || (isRole('student') && profile().linkedId == studentId);
+      allow write: if false; // بيكتبها السيرفر
+    }
+
+    // ---------------- الطلبات والملاحظات ----------------
+    match /requests/{id} {
+      allow read: if isLeadership() ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create: if isRole('student') && request.resource.data.studentId == profile().linkedId;
+      allow update: if isLeadership();
+      allow delete: if isRole('developer');
+    }
+
+    match /notes/{id} {
+      allow read: if isLeadership() || isRole('servant') ||
+        (isRole('student') && resource.data.audience == 'student' &&
+         resource.data.aboutStudentId == profile().linkedId);
+      allow write: if isServant();
+      allow delete: if isRole('developer');
+    }
+
+    // تنبيهات داخل التطبيق: كل تنبيه لمستخدم بعينه أو لدور كامل.
+    // القراءة لصاحبه أو لدوره، والإنشاء بيحمل الكاتب، والتحديث للمستلم على read بس.
+    // ---------------- مسابقات المنهج (§9.3) ----------------
+    match /competitions/{id} {
+      allow read: if signedIn();
+      allow create: if isStaff() &&
+        request.resource.data.maxScore > 0 &&
+        request.resource.data.questions > 0 &&
+        request.resource.data.subject is string &&
+        request.resource.data.subject.size() >= 2;
+      allow update, delete: if isRole('priest') || isRole('developer');
+    }
+
+    match /competitionResults/{id} {
+      allow read: if isStaff() || isServant() ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow write: if isStaff() || isServant();
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- التحضيرات والواجبات والأبحاث (§9.4) ----------------
+    match /assignments/{id} {
+      allow read: if signedIn();
+      allow create: if isStaff() &&
+        request.resource.data.maxScore > 0 &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() >= 3;
+      allow update, delete: if isRole('priest') || isRole('developer');
+    }
+
+    match /assignmentSubmissions/{id} {
+      // الطاقم بيقرا التسليمات، والدارس بيقرا تسليمه هو بس
+      allow read: if isStaff() || isServant() ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create: if isStaff() ||
+        (isRole('student') && request.resource.data.studentId == profile().linkedId);
+      // الدارس بيعدّل نص تسليمه بس، وممنوع يكتب درجة أو يغيّر تقييم
+      allow update: if isStaff() || isServant() ||
+        (isRole('student') && resource.data.studentId == profile().linkedId &&
+          resource.data.score == null &&
+          request.resource.data.score == null &&
+          request.resource.data.status != 'graded');
+      allow delete: if isRole('developer');
+    }
+
+    match /notifications/{id} {
+      // كل سطر لوحده: الاستعلام اللي بيفلتر بـtoUserId بيتقاس على السطر بتاعه،
+      // واللي بيفلتر بـtoRole كذلك. لو اتكتبوا في شرط واحد بيفشل الاتنين.
+      allow read: if isRole('developer');
+      allow read: if signedIn() && resource.data.toUserId == request.auth.uid;
+      allow read: if signedIn() && resource.data.toRole == role();
+      allow create: if signedIn() &&
+        request.resource.data.fromUserId == request.auth.uid &&
+        request.resource.data.read == false;
+      allow update: if signedIn() && resource.data.toUserId == request.auth.uid &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow update: if signedIn() && resource.data.toRole == role() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
+      allow delete: if isRole('developer');
+    }
+
+    // ---------------- الإعدادات ----------------
+    match /settings/{docId} {
+      allow read: if true; // الصفحة التعريفية بتقرأ الأرقام قبل الدخول
+      allow write: if isRole('priest') || isRole('developer');
+    }
+
+    // ---------------- سجل الأحداث ----------------
+    // ---------------- التكليفات والتفويضات (§13) ----------------
+    // التكليف مسؤولية عملية داخل الدور (مش رتبة إدارية)، والتفويض صلاحية
+    // إضافية مؤقتة وصريحة. مفيش حد بيفوّض نفسه، والتفويض ما بيغيّرش الدور.
+    match /duties/{id} {
+      allow read: if isServant();
+      allow create: if isLeadership() && request.resource.data.issuedBy == request.auth.uid;
+      allow update: if isLeadership();
+      allow delete: if isRole('developer');
+    }
+
+    match /delegations/{id} {
+      allow read: if isLeadership() || (signedIn() && resource.data.delegateUid == request.auth.uid);
+      allow create: if isLeadership() &&
+        request.resource.data.grantorUid == request.auth.uid &&
+        request.resource.data.delegateUid != request.auth.uid;
+      allow update: if isLeadership() &&
+        request.resource.data.grantorUid == resource.data.grantorUid &&
+        request.resource.data.delegateUid == resource.data.delegateUid;
+      allow delete: if false;
+    }
+
+    // ---------------- استيراد البيانات التاريخية (§15) ----------------
+    // تقرير كل عملية استيراد بيتحفظ للأبد ومحدش بيعدّله.
+    match /importRuns/{id} {
+      allow read: if isLeadership();
+      allow create: if isLeadership() && request.resource.data.importedBy == request.auth.uid;
+      allow update, delete: if false;
+    }
+
+    match /auditLog/{id} {
+      allow read: if isRole('priest') || isRole('developer');
+      // قرارات الأب الكاهن بتتسجل من شاشته، والسجل للقراءة بس بعد كده
+      allow create: if isRole('priest') || isRole('developer');
+      allow update, delete: if false;
+    }
+  }
+}

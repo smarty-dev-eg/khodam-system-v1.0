@@ -22,7 +22,8 @@ export interface AppNotification {
     | 'absence'
     | 'result'
     | 'noteReview'
-    | 'duty';
+    | 'duty'
+    | 'assignmentReview';
   link?: string;
   toUserId?: string;
   toRole?: Role;
