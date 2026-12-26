@@ -21,6 +21,7 @@ import {
 } from '../lib/resultCycle';
 import { useToast } from '../components/Toast';
 import Icon from '../components/Icon';
+import { DEFAULT_GRADE_SETTINGS, PENDING_GRADE_LABEL, gradeFor, rankWithin } from '../lib/grades';
 import type { AttendanceRecord, Batch, Student, Term } from '../lib/types';
 
 /**
@@ -29,6 +30,7 @@ import type { AttendanceRecord, Batch, Student, Term } from '../lib/types';
 export default function TermResult() {
   const { profile } = useAuth();
   const { settings } = useSettings();
+  const gradeSettings = settings?.grades ?? DEFAULT_GRADE_SETTINGS;
   const toast = useToast();
 
   const [terms, setTerms] = useState<Term[]>([]);
@@ -273,13 +275,14 @@ export default function TermResult() {
           <div className="table-wrap">
             <table className="cw-table res-table">
               <colgroup>
-                <col style={{ width: '22%' }} />
-                <col style={{ width: '13%' }} />
-                <col style={{ width: '13%' }} />
-                <col style={{ width: '13%' }} />
-                <col style={{ width: '14%' }} />
-                <col style={{ width: '13%' }} />
+                <col style={{ width: '19%' }} />
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '10%' }} />
+                <col style={{ width: '11%' }} />
+                <col style={{ width: '10%' }} />
                 <col style={{ width: '12%' }} />
+                <col style={{ width: '18%' }} />
               </colgroup>
               <thead>
                 <tr>
@@ -289,6 +292,7 @@ export default function TermResult() {
                   <th>الامتحان</th>
                   <th>الأهلية</th>
                   <th>النتيجة</th>
+                  <th>التقدير</th>
                   <th>السبب</th>
                 </tr>
               </thead>
@@ -322,6 +326,23 @@ export default function TermResult() {
                         {s.result === 'pass' ? 'ناجح' : s.result === 'fail' ? 'راسب' : 'لسه'}
                       </span>
                     </td>
+                    <td data-label="التقدير">
+                      {(() => {
+                        const band = gradeFor(s.examPercent, gradeSettings);
+                        const rank = gradeSettings.showRank
+                          ? rankWithin(
+                              states.map((x) => ({ studentId: x.student.id, percent: x.examPercent })),
+                              s.student.id,
+                            )
+                          : null;
+                        return (
+                          <>
+                            <span className="badge badge-info">{band ? band.label : PENDING_GRADE_LABEL}</span>
+                            {rank ? <div className="footnote">ترتيب {rank}</div> : null}
+                          </>
+                        );
+                      })()}
+                    </td>
                     <td data-label="السبب" className="reason-line">
                       {s.reasons.length ? s.reasons.join(' · ') : 'مستوفي الشروط'}
                     </td>
@@ -330,6 +351,10 @@ export default function TermResult() {
               </tbody>
             </table>
           </div>
+          <p className="footnote">
+            التقدير محسوب من نسبة الامتحان. شرائح التقدير {gradeSettings.provisional ? 'مبدئية' : 'معتمدة'} في
+            الإعدادات (§11.5)، والترتيب رقم داخل الدفعة{gradeSettings.showRank ? '' : ' — الترتيب مخفي حاليًا'}.
+          </p>
           <p className="footnote">
             الأهلية = الحضور وأعمال السنة في حدود الإعدادات. النتيجة = درجة الامتحان مقابل نسبة النجاح،
             والأهلية شرط قبلها. الأرقام دي محسوبة، مش مكتوبة.

@@ -1,6 +1,7 @@
 import { doc, getDoc } from 'firebase/firestore';
 import { useEffect, useState } from 'react';
 import { db } from './firebase';
+import type { GradeSettings } from './grades';
 
 /**
  * كل وزن وحد ونسبة في النظام بتتقرأ من الإعدادات في Firestore.
@@ -98,6 +99,8 @@ export interface Settings {
   /** الاسم واللوجو وسطر الأخبار — بتتعدل من الإعدادات ومش ثابتة في الكود */
   service?: ServiceInfo;
   publicPage?: PublicPage;
+  /** التقديرات والترتيب (§11.5) — شرائح مبدئية لحد اعتماد اللائحة */
+  grades?: GradeSettings;
   studentCode: { prefix: string; sequenceDigits: number; randomLength: number };
   terms: {
     firstTerm: { fromMonth: number; toMonth: number };
