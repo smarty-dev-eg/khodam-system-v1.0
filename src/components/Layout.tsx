@@ -102,6 +102,9 @@ export default function Layout() {
       ? [{ to: '/app/duties', label: 'التكليفات والتفويضات', icon: 'users' as const }]
       : []),
     ...(['amin', 'priest', 'developer'].includes(profile.role)
+      ? [{ to: '/app/import', label: 'استيراد البيانات', icon: 'folder' as const }]
+      : []),
+    ...(['amin', 'priest', 'developer'].includes(profile.role)
       ? [{ to: '/app/approvals', label: 'مركز الاعتماد', icon: 'target' as const }]
       : []),
     ...(profile.role !== 'student'

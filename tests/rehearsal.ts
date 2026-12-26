@@ -40,6 +40,7 @@ import { writeExamMark } from '../src/lib/markRequests';
 import { createCorrection, decideCorrection, executeCorrection, listCorrections } from '../src/lib/correctionRequests';
 import { writeCourseworkMark } from '../src/lib/coursework';
 import { activeDelegationFor, createDelegation, createDuty, listDuties, revokeDelegation } from '../src/lib/duties';
+import { commitStudentImport, listImportRuns, previewStudents } from '../src/lib/imports';
 import { listMyNotifications } from '../src/lib/notifications';
 import { setViewer } from '../src/lib/scope';
 
@@ -511,6 +512,40 @@ async function main() {
     return 'تكليف اتعمل · الخادم ممنوع من الإنشاء · تفويض النفس مرفوض · التفويض ساري ووقف بالإلغاء';
   });
 
+  // ---------- ١٠.٩) استيراد البيانات ----------
+  await step(10.9, 'الاستيراد: معاينة وتكرار واستبعاد وتقرير', async () => {
+    await signIn('amin');
+    const students = await listStudents();
+    const batches = await listBatches();
+    const lines = [
+      'الاسم,الكود,الإيميل,التليفون,الدفعة,الحالة',
+      'مستورد أول,IMP-1,imp1@test.local,01000000001,الدفعة الحالية,نشط',
+      'مستورد تاني,IMP-2,imp2@test.local,01000000002,دفعة قديمة,مستمع',
+      ',,,,' ,
+      `مستورد مكرر,${students[0]?.code ?? 'X'},imp3@test.local,01000000003,,نشط`,
+    ];
+    const csv = lines.join(String.fromCharCode(10));
+    const ctx = {
+      existingStudents: students.map((s) => ({ id: s.id, name: s.name, code: s.code, email: s.email, phone: s.phone })),
+      batchNames: batches.map((b) => ({ id: b.id, name: b.name })),
+    };
+    const preview = previewStudents(csv, ctx);
+    assert(preview.rows.length === 3, `الصفوف ${preview.rows.length}`);
+    assert(preview.valid.length === 2, `الصالح ${preview.valid.length}`);
+    assert(preview.excluded.length === 1, `المستبعد ${preview.excluded.length}`);
+    assert(preview.needsReview.length >= 1, 'الدفعة الغلط ما اترصدتش');
+    const run = await commitStudentImport(preview, 'history-2017.csv', ctx, { uid: uids.amin, name: 'مينا فايز' });
+    assert(run.importedCount === 2, `اتسجل ${run.importedCount}`);
+    const after = await listStudents();
+    const imported = after.filter((s) => (s.importRun as { fileName?: string } | undefined)?.fileName === 'history-2017.csv');
+    assert(imported.length === 2, `المستورد في القايمة ${imported.length}`);
+    const unverified = imported.filter((s) => (s as { verified?: boolean }).verified === false);
+    assert(unverified.length === 2, 'المستورد اتحسب معتمد');
+    const runs = await listImportRuns();
+    assert(runs.length === 1, `تقارير الاستيراد ${runs.length}`);
+    return `صفوف ٣ · دخل ${run.importedCount} · اتبعد ${run.excludedCount} · محتاج مراجعة ${run.reviewCount} · غير معتمد · تقرير ١`;
+  });
+
   // ---------- ١١) جدول الامتحانات ودرجة ----------
   await step(11, 'جدول امتحانات: مسودة → اعتماد + كتابة درجة بيد الأب فقط', async () => {
     await signIn('amin');
@@ -640,7 +675,9 @@ async function main() {
   await step(16, 'التنضيف: مسح الدارسين التجريبيين وسجلاتهم ورجوع الإعدادات', async () => {
     await signIn('developer');
     // كل دارس تجربة (بما فيهم اللي جاي من طلب الالتحاق) — الاسم فيه «اختبار»
-    const testOnes = (await listStudents()).filter((s) => s.name.includes('اختبار'));
+    const testOnes = (await listStudents()).filter(
+      (s) => s.name.includes('اختبار') || (s.importRun as { fileName?: string } | undefined)?.fileName === 'history-2017.csv',
+    );
     const ids = new Set(testOnes.map((s) => s.id));
     const names = testOnes.map((s) => s.name);
     assert(ids.size >= 4, `الدارسين التجريبيين ${ids.size} مش ٤`);
