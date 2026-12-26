@@ -501,6 +501,27 @@ service cloud.firestore {
     }
 
     // ---------------- سجل الأحداث ----------------
+    // ---------------- التكليفات والتفويضات (§13) ----------------
+    // التكليف مسؤولية عملية داخل الدور (مش رتبة إدارية)، والتفويض صلاحية
+    // إضافية مؤقتة وصريحة. مفيش حد بيفوّض نفسه، والتفويض ما بيغيّرش الدور.
+    match /duties/{id} {
+      allow read: if isServant();
+      allow create: if isLeadership() && request.resource.data.issuedBy == request.auth.uid;
+      allow update: if isLeadership();
+      allow delete: if isRole('developer');
+    }
+
+    match /delegations/{id} {
+      allow read: if isLeadership() || (signedIn() && resource.data.delegateUid == request.auth.uid);
+      allow create: if isLeadership() &&
+        request.resource.data.grantorUid == request.auth.uid &&
+        request.resource.data.delegateUid != request.auth.uid;
+      allow update: if isLeadership() &&
+        request.resource.data.grantorUid == resource.data.grantorUid &&
+        request.resource.data.delegateUid == resource.data.delegateUid;
+      allow delete: if false;
+    }
+
     match /auditLog/{id} {
       allow read: if isRole('priest') || isRole('developer');
       // قرارات الأب الكاهن بتتسجل من شاشته، والسجل للقراءة بس بعد كده

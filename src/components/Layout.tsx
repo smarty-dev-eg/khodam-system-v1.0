@@ -99,6 +99,9 @@ export default function Layout() {
       : [{ to: '/app/schedule', label: 'جدول امتحاناتي', icon: 'calendar' as const }]),
     { to: '/app/corrections', label: 'مركز الطلبات', icon: 'inbox' as const },
     ...(['amin', 'priest', 'developer'].includes(profile.role)
+      ? [{ to: '/app/duties', label: 'التكليفات والتفويضات', icon: 'users' as const }]
+      : []),
+    ...(['amin', 'priest', 'developer'].includes(profile.role)
       ? [{ to: '/app/approvals', label: 'مركز الاعتماد', icon: 'target' as const }]
       : []),
     ...(profile.role !== 'student'

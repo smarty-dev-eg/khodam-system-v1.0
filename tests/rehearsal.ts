@@ -39,6 +39,7 @@ import { convertApplication, submitApplication, trackApplication } from '../src/
 import { writeExamMark } from '../src/lib/markRequests';
 import { createCorrection, decideCorrection, executeCorrection, listCorrections } from '../src/lib/correctionRequests';
 import { writeCourseworkMark } from '../src/lib/coursework';
+import { activeDelegationFor, createDelegation, createDuty, listDuties, revokeDelegation } from '../src/lib/duties';
 import { listMyNotifications } from '../src/lib/notifications';
 import { setViewer } from '../src/lib/scope';
 
@@ -465,6 +466,49 @@ async function main() {
     assert(after?.score === newScore, `الدرجة على السجل ${after?.score} مش ${newScore}`);
     assert(before?.score !== newScore, 'الدرجة ما اتغيرتش أصلًا');
     return `قبل ${before?.score ?? '—'} · بعد ${after?.score} · الطلب ${done.state}`;
+  });
+
+  // ---------- ١٠.٨) التكليفات والتفويضات ----------
+  await step(10.8, 'التكليفات والتفويضات: التكليف للقيادة والتفويض بيوقف بالإلغاء', async () => {
+    await signIn('amin');
+    await createDuty(
+      { personUid: uids.servant, personName: 'بيشوي سمير', typeKey: 'attendanceOfficer', scopeKind: 'batch', scopeLabel: 'الدفعة الحالية', actions: ['view', 'add'], startDate: '2026-12-01', endDate: '2027-01-31' },
+      { uid: uids.amin, name: 'مينا فايز' },
+    );
+    const duties = await listDuties();
+    assert(duties.length === 1, `التكليفات ${duties.length} مش ١`);
+    await signIn('servant');
+    let servantDenied = false;
+    try {
+      await createDuty(
+        { personUid: uids.servant, personName: 'بيشوي سمير', typeKey: 'reportsOfficer', scopeKind: 'batch', scopeLabel: 'الدفعة الحالية', actions: ['view'], startDate: '2026-12-01', endDate: '2027-01-31' },
+        { uid: uids.servant, name: 'بيشوي سمير' },
+      );
+    } catch {
+      servantDenied = true;
+    }
+    assert(servantDenied, 'الخادم قدر ينشئ تكليف');
+    await signIn('amin');
+    let selfDenied = false;
+    try {
+      await createDelegation(
+        { delegateUid: uids.amin, delegateName: 'مينا فايز', permissions: ['viewReports'], scopeKind: 'batch', scopeLabel: 'الدفعة الحالية', startDate: '2026-12-01', endDate: '2026-12-31' },
+        { uid: uids.amin, name: 'مينا فايز' },
+      );
+    } catch {
+      selfDenied = true;
+    }
+    assert(selfDenied, 'الأمين قدر يفوّض نفسه');
+    await createDelegation(
+      { delegateUid: uids.servant, delegateName: 'بيشوي سمير', permissions: ['viewReports'], scopeKind: 'batch', scopeLabel: 'الدفعة الحالية', startDate: '2026-12-01', endDate: '2026-12-31' },
+      { uid: uids.amin, name: 'مينا فايز' },
+    );
+    const active = await activeDelegationFor(uids.servant, 'viewReports');
+    assert(!!active, 'التفويض مش ساري');
+    await revokeDelegation(active!, 'خلصت المهمة', { uid: uids.amin, name: 'مينا فايز' });
+    const after = await activeDelegationFor(uids.servant, 'viewReports');
+    assert(!after, 'التفويض لسه ساري بعد الإلغاء');
+    return 'تكليف اتعمل · الخادم ممنوع من الإنشاء · تفويض النفس مرفوض · التفويض ساري ووقف بالإلغاء';
   });
 
   // ---------- ١١) جدول الامتحانات ودرجة ----------
