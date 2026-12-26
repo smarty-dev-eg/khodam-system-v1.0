@@ -32,10 +32,10 @@ import { listPendingRequests } from '../lib/markRequests';
 import { listPendingDrafts } from '../lib/examSchedule';
 import { listPendingResultDrafts } from '../lib/resultCycle';
 import { listBooks, listSchedulesForTerm, type BookOption, type ExamScheduleDoc } from '../lib/examSchedule';
-import { listMakeupResults, listMakeupSittings, type MakeupResult, type MakeupSitting } from '../lib/makeupExams';
+import { listMakeupResults, listMakeupSittings, makeupNeeds, type MakeupResult, type MakeupSitting } from '../lib/makeupExams';
 import { listGraduations, type GraduationRecord } from '../lib/graduation';
 import { gradeFor, PENDING_GRADE_LABEL, DEFAULT_GRADE_SETTINGS } from '../lib/grades';
-import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
+import { keepLatestAttemptRows, listAttemptsForTerm, loadAttemptIndex, type Attempt } from '../lib/attempts';
 import { computeCoursework, listCourseworkForTerm, type CourseworkScore } from '../lib/coursework';
 import { computeExamSummary, listExamResultsForTerm, resolveExamSettings, type ExamResult } from '../lib/exams';
 import { evaluateTerm, type StudentTermState } from '../lib/eligibility';
@@ -86,8 +86,9 @@ export default function Reports() {
   const [pendingResults, setPendingResults] = useState(0);
   const [notes, setNotes] = useState<SpiritualNote[]>([]);
   const [examView, setExamView] = useState<'schedule' | 'marks' | 'makeup'>('schedule');
-  const [resultView, setResultView] = useState<'eligibility' | 'passFail' | 'grades' | 'graduation'>('eligibility');
+  const [resultView, setResultView] = useState<'eligibility' | 'passFail' | 'grades' | 'graduation' | 'retake'>('eligibility');
   const [graduations, setGraduations] = useState<GraduationRecord[]>([]);
+  const [attempts, setAttempts] = useState<Attempt[]>([]);
   const [schedules, setSchedules] = useState<ExamScheduleDoc[]>([]);
   const [sittings, setSittings] = useState<MakeupSitting[]>([]);
   const [makeupRows, setMakeupRows] = useState<MakeupResult[]>([]);
@@ -136,6 +137,7 @@ export default function Reports() {
     listMakeupSittings(termId).then(setSittings).catch(() => undefined);
     listMakeupResults(undefined, termId).then(setMakeupRows).catch(() => undefined);
     listGraduations().then(setGraduations).catch(() => undefined);
+    listAttemptsForTerm(termId).then(setAttempts).catch(() => undefined);
   }, [termId]);
 
   useEffect(() => {
@@ -1108,6 +1110,7 @@ export default function Reports() {
               ['passFail', 'النجاح والرسوب'],
               ['grades', 'التقديرات'],
               ['graduation', 'التخرج'],
+              ['retake', 'الإعادة والاستكمال'],
             ] as const).map(([key, label]) => (
               <button
                 key={key}
@@ -1132,11 +1135,19 @@ export default function Reports() {
                   ? 'النجاح والرسوب'
                   : resultView === 'grades'
                     ? 'التقديرات'
-                    : 'التخرج'}
+                    : resultView === 'retake'
+                      ? 'الإعادة والاستكمال'
+                      : 'التخرج'}
             </div>
             <div className="gold-line" />
             <p className="card-note">
               الأرقام محسوبة من نفس محرّك الأهلية والنتيجة اللي الشاشات بتستخدمه — مش مدخلة يدوي.
+              {resultView === 'retake' && (
+                <>
+                  {' '}الإعادة: محاولة الدارس رقمها أكبر من ١ أو حالتها إعادة. الاستكمال: مواد لسه محتاجة
+                  درجة تخلف عند دارس عنده درجة مرصودة على الأقل — اللي لسه ما اترصدلهوش حاجة مش محسوب.
+                </>
+              )}
             </p>
 
             {resultView === 'eligibility' && (
@@ -1244,6 +1255,77 @@ export default function Reports() {
               </div>
             )}
 
+
+            {resultView === 'retake' && (() => {
+              // الاستكمال بيتحسب للدارس اللي عنده درجة مرصودة على الأقل؛
+              // اللي لسه ما اترصدلهوش حاجة مش "محتاج تخلف"، ده لسه ما اتقيّمش.
+              const graded = new Set(examResults.map((r) => r.studentId));
+              const needs = makeupNeeds(
+                states.filter((x) => graded.has(x.student.id)).map((x) => ({ id: x.student.id, name: x.student.name })),
+                examResults,
+                exam,
+              );
+              const doneKeys = new Set(makeupRows.map((r) => `${r.studentId}|${r.subjectKey}`));
+              const pendingNeeds = needs.filter((n) => !doneKeys.has(`${n.studentId}|${n.subjectKey}`));
+              const attemptOf = (studentId: string) =>
+                attempts.find((a) => a.studentId === studentId) ?? null;
+              const rows = states
+                .map((x) => {
+                  const att = attemptOf(x.student.id);
+                  const myNeeds = needs.filter((n) => n.studentId === x.student.id);
+                  const myPending = pendingNeeds.filter((n) => n.studentId === x.student.id);
+                  return { st: x, att, needs: myNeeds, pending: myPending };
+                })
+                .filter((r) => (r.att && (r.att.sequence > 1 || r.att.status !== 'active')) || r.needs.length > 0);
+              const repeating = rows.filter((r) => r.att?.status === 'repeating' || (r.att?.sequence ?? 1) > 1).length;
+              return (
+                <>
+                  <div className="lines">
+                    <div className="line"><span>دارسين في إعادة</span><b>{repeating}</b></div>
+                    <div className="line"><span>مواد محتاجة تخلف</span><b>{pendingNeeds.length}</b></div>
+                    <div className="line"><span>درجات تخلف اتسجلت</span><b>{makeupRows.length}</b></div>
+                  </div>
+                  <div className="table-wrap" style={{ marginTop: 12 }}>
+                    <table>
+                      <thead><tr><th>الدارس</th><th>المحاولة</th><th>حالة المحاولة</th><th>مواد محتاجة تخلف</th><th>تخلف اتسجل</th><th>الموقف</th></tr></thead>
+                      <tbody>
+                        {rows.map((r) => (
+                          <tr key={r.st.student.id}>
+                            <td data-label="الدارس">{r.st.student.name}</td>
+                            <td data-label="المحاولة">{r.att ? r.att.sequence : '—'}</td>
+                            <td data-label="حالة المحاولة">
+                              {r.att
+                                ? r.att.status === 'repeating'
+                                  ? 'إعادة'
+                                  : r.att.status === 'completed'
+                                    ? 'خلص المحاولة'
+                                    : r.att.status === 'withdrawn'
+                                      ? 'منسحب'
+                                      : 'جارٍ'
+                                : '—'}
+                            </td>
+                            <td data-label="مواد محتاجة تخلف">
+                              {r.pending.length ? r.pending.map((n) => n.subjectLabel).join(' · ') : '—'}
+                            </td>
+                            <td data-label="تخلف اتسجل">{r.needs.length - r.pending.length || 0}</td>
+                            <td data-label="الموقف">
+                              <span
+                                className={`badge ${
+                                  r.pending.length ? 'badge-danger' : r.att?.status === 'repeating' ? 'badge-warning' : 'badge-success'
+                                }`}
+                              >
+                                {r.pending.length ? 'محتاج استكمال' : r.att?.status === 'repeating' ? 'بيعيد' : 'خلص'}
+                              </span>
+                            </td>
+                          </tr>
+                        ))}
+                        {!rows.length && <tr><td colSpan={6}>مفيش إعادة ولا استكمال في الترم ده.</td></tr>}
+                      </tbody>
+                    </table>
+                  </div>
+                </>
+              );
+            })()}
             <div className="print-sign">
               <span>التاريخ: {new Date().toLocaleDateString('ar-EG')}</span>
               <span>أعدّه: {profile?.name || profile?.email || '—'}</span>
