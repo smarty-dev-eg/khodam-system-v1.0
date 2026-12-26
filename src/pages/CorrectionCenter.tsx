@@ -6,6 +6,7 @@ import { useAuth } from '../lib/auth';
 import { listServants, listStudents, listTerms } from '../lib/data';
 import { resolveExamSettings } from '../lib/exams';
 import { writeExamMark } from '../lib/markRequests';
+import { writeCourseworkMark } from '../lib/coursework';
 import { useSettings } from '../lib/settings';
 import type { Term } from '../lib/types';
 import {
@@ -86,6 +87,9 @@ export default function CorrectionCenter() {
   const [markTerm, setMarkTerm] = useState('');
   const [markSubject, setMarkSubject] = useState('');
   const [markValue, setMarkValue] = useState('');
+  const [cwTerm, setCwTerm] = useState('');
+  const [cwComponent, setCwComponent] = useState('');
+  const [cwScore, setCwScore] = useState('');
 
   const load = () => {
     if (!profile) return Promise.resolve();
@@ -164,6 +168,17 @@ export default function CorrectionCenter() {
         return;
       }
     }
+    const component = (settings?.work.components ?? []).find((c) => c.key === cwComponent);
+    if (type === 'coursework') {
+      if (!cwTerm) { setError('اختار الترم اللي الدرجة فيه.'); return; }
+      if (!component) { setError('اختار بند أعمال السنة من بنود الإعدادات.'); return; }
+      const scoreNum = Number(cwScore);
+      if (cwScore === '' || Number.isNaN(scoreNum)) { setError('اكتب الدرجة المطلوبة.'); return; }
+      if (scoreNum < 0 || scoreNum > component.maxScore) {
+        setError(`درجة ${component.label} لازم تكون بين ٠ و${component.maxScore}.`);
+        return;
+      }
+    }
     const student = students.find((s) => s.id === studentId);
     setBusy(true);
     try {
@@ -185,7 +200,14 @@ export default function CorrectionCenter() {
                   subjectLabel: subject.label,
                   newMark: Number(markValue),
                 }
-              : undefined,
+              : type === 'coursework' && component
+                ? {
+                    termId: cwTerm,
+                    componentKey: component.key,
+                    componentLabel: component.label,
+                    newScore: Number(cwScore),
+                  }
+                : undefined,
         },
         { uid: profile.uid, name: profile.name || profile.email, role: profile.role },
       );
@@ -300,6 +322,32 @@ export default function CorrectionCenter() {
                   value={markValue}
                   onChange={(e) => setMarkValue(e.target.value)}
                 />
+              </div>
+            </>
+          )}
+          {type === 'coursework' && (
+            <>
+              <div className="form-group">
+                <label htmlFor="cwterm">الترم</label>
+                <select id="cwterm" value={cwTerm} onChange={(e) => setCwTerm(e.target.value)}>
+                  <option value="">اختار</option>
+                  {terms.map((t) => (
+                    <option key={t.id} value={t.id}>{t.name}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-group">
+                <label htmlFor="cwcomp">بند أعمال السنة</label>
+                <select id="cwcomp" value={cwComponent} onChange={(e) => setCwComponent(e.target.value)}>
+                  <option value="">اختار</option>
+                  {(settings?.work.components ?? []).map((c) => (
+                    <option key={c.key} value={c.key}>{c.label} (من {c.maxScore} · {c.weightPercent}٪)</option>
+                  ))}
+                </select>
+              </div>
+              <div className="form-group">
+                <label htmlFor="cwscore">الدرجة المطلوبة</label>
+                <input id="cwscore" type="number" inputMode="numeric" value={cwScore} onChange={(e) => setCwScore(e.target.value)} />
               </div>
             </>
           )}
@@ -552,7 +600,49 @@ export default function CorrectionCenter() {
                     اكتب الدرجة ونفّذ
                   </button>
                 )}
-                {current.state === 'accepted' && current.type !== 'examMark' && (
+                {current.state === 'accepted' && current.type === 'coursework' && (
+                  <button
+                    className="btn btn-primary btn-sm"
+                    disabled={busy || !(profile && ['priest', 'developer', 'amin'].includes(profile.role))}
+                    onClick={() => {
+                      const component = (settings?.work.components ?? []).find(
+                        (c) => c.key === current.payload?.componentKey,
+                      );
+                      if (!current.payload?.termId || !component || typeof current.payload.newScore !== 'number') {
+                        setError('الطلب مش فيه درجة منظمة — ارجع لصاحب الطلب يكتب الترم والبند والدرجة.');
+                        return;
+                      }
+                      if (!actor) return;
+                      if (!(profile && ['priest', 'developer', 'amin'].includes(profile.role))) {
+                        setError('كتابة درجة أعمال السنة من صلاحية الأب الكاهن أو أمين الخدمة.');
+                        return;
+                      }
+                      act('اتكتبت درجة أعمال السنة واتسجل التنفيذ.', async () => {
+                        await writeCourseworkMark(
+                          {
+                            studentId: current.studentId ?? '',
+                            termId: current.payload!.termId!,
+                            componentKey: component.key,
+                            componentLabel: component.label,
+                            score: current.payload!.newScore!,
+                            maxScore: component.maxScore,
+                            requestId: current.id,
+                            requestedByName: current.requesterName,
+                          },
+                          { ...actor, role: profile!.role },
+                        );
+                        await executeCorrection(
+                          current,
+                          note || `درجة ${component.label} بقت ${current.payload!.newScore}`,
+                          actor,
+                        );
+                      });
+                    }}
+                  >
+                    اكتب درجة أعمال السنة ونفّذ
+                  </button>
+                )}
+                {current.state === 'accepted' && !['examMark', 'coursework'].includes(current.type) && (
                   <button
                     className="btn btn-primary btn-sm"
                     disabled={busy}
@@ -580,7 +670,9 @@ export default function CorrectionCenter() {
               <p className="footnote" style={{ marginTop: 10 }}>
                 {current.type === 'examMark'
                   ? 'درجة الامتحان بتتكتب من هنا بيد الأب الكاهن، والكتابة بتتسجل في سجل التعديلات بنفس اللحظة — مش محتاج تروح لشاشة تانية.'
-                  : 'التعديل نفسه بيتم من شاشة السجل، والمركز بيسجل إنه اتنفذ بمين وامتى — عشان السجل الأصلي يفضل محفوظ وما يتكتبش فوقه.'}
+                  : current.type === 'coursework'
+                    ? 'درجة أعمال السنة بتتكتب من هنا بيد الأب الكاهن أو أمين الخدمة بعد الاعتماد، والبونص والخصم ما بيتلمسوش.'
+                    : 'التعديل نفسه بيتم من شاشة السجل، والمركز بيسجل إنه اتنفذ بمين وامتى — عشان السجل الأصلي يفضل محفوظ وما يتكتبش فوقه.'}
               </p>
             </>
           )}

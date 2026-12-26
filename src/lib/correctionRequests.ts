@@ -147,7 +147,15 @@ export interface CorrectionRequest {
   /** المرفقات أو الأدلة — نص، لأن رفع الملفات لسه مش مفعّل */
   evidence: string;
   /** للتعديلات اللي بتتكتب في سجل (درجة امتحان): القيمة المنظمة */
-  payload?: { termId?: string; subjectKey?: string; subjectLabel?: string; newMark?: number };
+  payload?: {
+    termId?: string;
+    subjectKey?: string;
+    subjectLabel?: string;
+    newMark?: number;
+    componentKey?: string;
+    componentLabel?: string;
+    newScore?: number;
+  };
   assigneeUid?: string;
   assigneeName?: string;
   state: CorrectionState;
@@ -198,7 +206,15 @@ export interface NewCorrectionInput {
   requestedValue: string;
   reason: string;
   evidence?: string;
-  payload?: { termId?: string; subjectKey?: string; subjectLabel?: string; newMark?: number };
+  payload?: {
+    termId?: string;
+    subjectKey?: string;
+    subjectLabel?: string;
+    newMark?: number;
+    componentKey?: string;
+    componentLabel?: string;
+    newScore?: number;
+  };
 }
 
 /** تقديم طلب: بيتسجل بحالة «جديد» وبخطوة أولى في سجله. */

@@ -37,6 +37,8 @@ import { listExamResultsForTerm, resolveExamSettings } from '../src/lib/exams';
 import { listAttemptsForStudent } from '../src/lib/attempts';
 import { convertApplication, submitApplication, trackApplication } from '../src/lib/applications';
 import { writeExamMark } from '../src/lib/markRequests';
+import { createCorrection, decideCorrection, executeCorrection, listCorrections } from '../src/lib/correctionRequests';
+import { writeCourseworkMark } from '../src/lib/coursework';
 import { listMyNotifications } from '../src/lib/notifications';
 import { setViewer } from '../src/lib/scope';
 
@@ -397,6 +399,72 @@ async function main() {
     assert(denied, 'الخادم قدر يقرا صف دارس مش مسؤول عنه');
     assert(restored === mine, `الصفوف ما رجعتش (${restored} من ${mine})`);
     return `قبل ${mine} · بعد الإزالة ${after} · القراءة المباشرة مرفوضة · بعد الرجوع ${restored}`;
+  });
+
+  // ---------- ١٠.٧) مركز الطلبات: درجة أعمال السنة ----------
+  await step(10.7, 'مركز الطلبات: تصحيح درجة أعمال السنة من الطلب', async () => {
+    const s = await loadSettings();
+    const comp = s.work.components[0];
+    const target = created[0];
+    await signIn('amin');
+    const before = (await listCourseworkForTerm('2026-T1')).find(
+      (r) => r.studentId === target.id && r.componentKey === comp.key,
+    );
+    // درجة مختلفة عن اللي على السجل، وإلا الاختبار مش بيثبت حاجة
+    const newScore = Math.max(0, comp.maxScore - 5);
+    await createCorrection(
+      {
+        type: 'coursework',
+        studentId: target.id,
+        studentName: target.name,
+        target: `أعمال السنة — ${comp.label}`,
+        currentValue: String(before?.score ?? '—'),
+        requestedValue: String(newScore),
+        reason: 'الدرجة اتكتبت غلط في كشف أعمال السنة',
+        evidence: '',
+        payload: {
+          termId: '2026-T1',
+          componentKey: comp.key,
+          componentLabel: comp.label,
+          newScore,
+        },
+      },
+      { uid: uids.amin, name: 'مينا فايز', role: 'amin' as never },
+    );
+    const req = (await listCorrections()).find(
+      (r) => r.type === 'coursework' && r.studentId === target.id && r.state === 'new',
+    );
+    assert(!!req, 'الطلب ما اتسجلش');
+    await signIn('priest');
+    await decideCorrection(req!, 'accepted', 'الدرجة القديمة غلط والصح كامل الدرجة', {
+      uid: uids.priest,
+      name: 'القمص يوحنا',
+    });
+    const accepted = (await listCorrections()).find((r) => r.id === req!.id)!;
+    assert(accepted.state === 'accepted', `حالة الطلب ${accepted.state} مش مقبول`);
+    await writeCourseworkMark(
+      {
+        studentId: target.id,
+        termId: '2026-T1',
+        componentKey: comp.key,
+        componentLabel: comp.label,
+        score: newScore,
+        maxScore: comp.maxScore,
+        requestId: accepted.id,
+        requestedByName: accepted.requesterName,
+      },
+      { uid: uids.priest, name: 'القمص يوحنا', role: 'priest' },
+    );
+    await executeCorrection(accepted, 'اتكتبت الدرجة الكاملة', { uid: uids.priest, name: 'القمص يوحنا' });
+    const done = (await listCorrections()).find((r) => r.id === req!.id)!;
+    assert(done.state === 'executed', `الطلب ${done.state} مش منفذ`);
+    await signIn('servant');
+    const after = (await listCourseworkForTerm('2026-T1')).find(
+      (r) => r.studentId === target.id && r.componentKey === comp.key,
+    );
+    assert(after?.score === newScore, `الدرجة على السجل ${after?.score} مش ${newScore}`);
+    assert(before?.score !== newScore, 'الدرجة ما اتغيرتش أصلًا');
+    return `قبل ${before?.score ?? '—'} · بعد ${after?.score} · الطلب ${done.state}`;
   });
 
   // ---------- ١١) جدول الامتحانات ودرجة ----------

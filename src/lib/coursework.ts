@@ -1,8 +1,9 @@
-import { collection, doc, getDocs, query, serverTimestamp, setDoc, where, type Query } from 'firebase/firestore';
+import { addDoc, collection, doc, getDocs, query, serverTimestamp, setDoc, where, type Query } from 'firebase/firestore';
 import { db } from './firebase';
 import { currentScope, scopeFields } from './scope';
 import { resolveAttemptId } from './attempts';
 import type { Settings, WorkComponent } from './settings';
+import type { Role } from './types';
 
 /**
  * أعمال السنة: درجة لكل دارس في كل بند من بنود الترم.
@@ -172,4 +173,59 @@ export function computeCoursework(
     adjustment,
     final: Math.round((total + adjustment) * 100) / 100,
   };
+}
+
+/**
+ * كتابة درجة أعمال السنة من مركز الطلبات بعد ما الأب الكاهن يعتمد الطلب.
+ * البونص والخصم ما بيتلمسوش — التصحيح بيمس درجة البند بس.
+ */
+export async function writeCourseworkMark(
+  input: {
+    studentId: string;
+    termId: string;
+    componentKey: string;
+    componentLabel: string;
+    score: number;
+    maxScore: number;
+    requestId?: string;
+    requestedByName?: string;
+  },
+  actor: { uid: string; name: string; role?: Role },
+): Promise<void> {
+  const id = scoreId(input.studentId, input.termId, input.componentKey);
+  const attempt = await resolveAttemptId(input.studentId, input.termId).catch(() => null);
+  await setDoc(
+    doc(db, 'workScores', id),
+    {
+      studentId: input.studentId,
+      termId: input.termId,
+      componentKey: input.componentKey,
+      score: input.score,
+      maxScore: input.maxScore,
+      ...(attempt ? { attemptId: attempt } : {}),
+      ...(await scopeFields(input.studentId)),
+      recordedBy: actor.uid,
+      recordedByName: actor.name,
+      recordedAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+      ...(input.requestId ? { viaRequest: input.requestId } : {}),
+      ...(input.requestedByName ? { requestedByName: input.requestedByName } : {}),
+    },
+    { merge: true },
+  );
+  // سجل التعديلات بيتكتب من الأب/مسؤول النظام بس (القواعد بتمنع غيرهم)
+  if (actor.role === 'priest' || actor.role === 'developer') {
+    await addDoc(collection(db, 'auditLog'), {
+      action: 'courseworkMark.write',
+      target: `workScores/${id}`,
+      studentId: input.studentId,
+      componentKey: input.componentKey,
+      componentLabel: input.componentLabel,
+      newScore: input.score,
+      ...(input.requestId ? { requestId: input.requestId } : {}),
+      decidedBy: actor.uid,
+      decidedByName: actor.name,
+      at: serverTimestamp(),
+    }).catch(() => undefined);
+  }
 }
