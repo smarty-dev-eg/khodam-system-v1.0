@@ -181,19 +181,26 @@ export default function Reports() {
   const months = useMemo(() => noteMonths(notes), [notes]);
   const activeMonth = notesMonth || months[0] || currentMonth();
 
+  // الغياب والنوتة بيتحسبوا على المنتظمين بس — الخريج والمنسحب والمنقطع والمؤجل
+  // مالهمش نوتة الشهر ولا غياب بيتابع، ولو دخلوا الأرقام هتطلع نواقص وهمية.
+  const activePool = useMemo(
+    () => pool.filter((s) => !['graduated', 'withdrawn', 'interrupted', 'postponed'].includes(s.status)),
+    [pool],
+  );
+
   const absenceRows = useMemo(() => {
     if (!settings) return [];
     return recurringAbsence({
-      students: pool,
+      students: activePool,
       attendance,
       settings,
       sessionsPlanned,
     });
-  }, [settings, pool, attendance, sessionsPlanned]);
+  }, [settings, activePool, attendance, sessionsPlanned]);
 
   const notesReport = useMemo(
-    () => notesOverview({ students: pool, notes, month: activeMonth }),
-    [pool, notes, activeMonth],
+    () => notesOverview({ students: activePool, notes, month: activeMonth }),
+    [activePool, notes, activeMonth],
   );
 
   // فلتر تقرير الدارسين: الحالة والخادم والمجموعة والبحث بالاسم أو الكود
@@ -862,7 +869,8 @@ export default function Reports() {
             <p className="card-note">
               العدّادات والجدول اللي تحت على شهر واحد بس: <b>{activeMonth}</b>. الشهرية: نوتة الشهر
               المختار. التراكمية: كل نوتة الدارس المسجلة على كل الشهور. الناقص: دارس مفيهوش نوتة الشهر
-              المختار (المسودة مش محسوبة).
+              المختار (المسودة مش محسوبة). الحساب على المنتظمين والمستمعين بس ({activePool.length} دارس)،
+              فالخريج والمنسحب والمنقطع مش في النواقص.
             </p>
             <div className="lines">
               <div className="line">
