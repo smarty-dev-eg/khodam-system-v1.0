@@ -613,6 +613,7 @@ async function main() {
         resultDrafts: [],
         duties: await listDuties(),
         servants: [],
+        applications: [{ state: 'new' }, { state: 'new' }, { state: 'accepted' }],
       });
     const before = await snapshot();
     await createCorrection(

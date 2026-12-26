@@ -31,7 +31,8 @@ import {
 import { listPendingRequests } from '../lib/markRequests';
 import { listPendingDrafts } from '../lib/examSchedule';
 import { listPendingResultDrafts } from '../lib/resultCycle';
-import { listBooks, type BookOption } from '../lib/examSchedule';
+import { listBooks, listSchedulesForTerm, type BookOption, type ExamScheduleDoc } from '../lib/examSchedule';
+import { listMakeupResults, listMakeupSittings, type MakeupResult, type MakeupSitting } from '../lib/makeupExams';
 import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
 import { computeCoursework, listCourseworkForTerm, type CourseworkScore } from '../lib/coursework';
 import { computeExamSummary, listExamResultsForTerm, resolveExamSettings, type ExamResult } from '../lib/exams';
@@ -50,7 +51,7 @@ export default function Reports() {
   const churchName = serviceInfo(settings).name;
 
   const [tab, setTab] = useState<
-    'term' | 'student' | 'students' | 'attendance' | 'notes' | 'staff' | 'admin' | 'archive'
+    'term' | 'student' | 'students' | 'attendance' | 'notes' | 'exams' | 'staff' | 'admin' | 'archive'
   >('term');
   // تقرير الدارسين (§17.4): بيانات / حالات / دفعات / كتب / مجموعات
   const [studentView, setStudentView] = useState<'data' | 'status' | 'batches' | 'books' | 'groups'>('data');
@@ -82,6 +83,10 @@ export default function Reports() {
   const [pendingSchedules, setPendingSchedules] = useState(0);
   const [pendingResults, setPendingResults] = useState(0);
   const [notes, setNotes] = useState<SpiritualNote[]>([]);
+  const [examView, setExamView] = useState<'schedule' | 'marks' | 'makeup'>('schedule');
+  const [schedules, setSchedules] = useState<ExamScheduleDoc[]>([]);
+  const [sittings, setSittings] = useState<MakeupSitting[]>([]);
+  const [makeupRows, setMakeupRows] = useState<MakeupResult[]>([]);
   const [notesMonth, setNotesMonth] = useState('');
 
   const exam = resolveExamSettings(settings);
@@ -119,6 +124,13 @@ export default function Reports() {
       setBatchId((prev) => prev || b[0]?.id || '');
     }).catch(() => undefined);
   }, []);
+
+  useEffect(() => {
+    if (!termId) return;
+    listSchedulesForTerm(termId).then(setSchedules).catch(() => undefined);
+    listMakeupSittings(termId).then(setSittings).catch(() => undefined);
+    listMakeupResults(undefined, termId).then(setMakeupRows).catch(() => undefined);
+  }, [termId]);
 
   useEffect(() => {
     if (!settings || !termId) return;
@@ -402,6 +414,9 @@ export default function Reports() {
           </button>
           <button className={tab === 'notes' ? 'active' : ''} onClick={() => setTab('notes')}>
             النوتة الروحية
+          </button>
+          <button className={tab === 'exams' ? 'active' : ''} onClick={() => setTab('exams')}>
+            الامتحانات
           </button>
           <button className={tab === 'staff' ? 'active' : ''} onClick={() => setTab('staff')}>
             الخدام والتكليفات
@@ -924,6 +939,150 @@ export default function Reports() {
                 </tbody>
               </table>
             </div>
+            <div className="print-sign">
+              <span>التاريخ: {new Date().toLocaleDateString('ar-EG')}</span>
+              <span>أعدّه: {profile?.name || profile?.email || '—'}</span>
+            </div>
+          </div>
+        </>
+      )}
+
+      {!loading && tab === 'exams' && (
+        <>
+          <div className="tabs print-actions" style={{ marginBottom: 12 }}>
+            {([
+              ['schedule', 'الجداول'],
+              ['marks', 'درجات المواد'],
+              ['makeup', 'التخلفات'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                className={examView === key ? 'active' : ''}
+                onClick={() => setExamView(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="card print-area">
+            <div className="print-head">
+              <div className="print-church">{churchName}</div>
+              <div className="print-title">
+                الامتحانات — {termName} —{' '}
+                {examView === 'schedule' ? 'الجداول' : examView === 'marks' ? 'درجات المواد' : 'التخلفات'}
+              </div>
+            </div>
+            <div className="card-title">
+              <Icon name="clipboard" />{' '}
+              {examView === 'schedule'
+                ? `الجداول — ${schedules.filter((x) => x.status === 'approved').length} معتمد`
+                : examView === 'marks'
+                  ? `درجات المواد — ${states.length} دارس`
+                  : `التخلفات — ${sittings.length} جلسة`}
+            </div>
+            <div className="gold-line" />
+
+            {examView === 'schedule' && (
+              <>
+                <p className="card-note">
+                  الجداول المعتمدة بس هي اللي بتظهر للدارسين. أي تعديل بعد الاعتماد بيبقى نسخة جديدة باعتماد جديد.
+                </p>
+                {schedules.filter((x) => x.status === 'approved').map((doc) => (
+                  <div key={doc.id} style={{ marginBottom: 14 }}>
+                    <div className="block-head">
+                      <h3>
+                        {books.find((b) => b.id === doc.bookId)?.title ?? doc.bookId} — نسخة {doc.version}
+                        {doc.approvedByName ? ` · اعتمدها ${doc.approvedByName}` : ''}
+                      </h3>
+                    </div>
+                    <div className="table-wrap">
+                      <table>
+                        <thead>
+                          <tr><th>اليوم</th><th>المادة</th><th>الوقت</th><th>ملاحظة</th></tr>
+                        </thead>
+                        <tbody>
+                          {doc.days.flatMap((day) =>
+                            day.sittings.map((sit, i) => (
+                              <tr key={`${doc.id}_${day.date}_${sit.subjectKey}_${i}`}>
+                                <td data-label="اليوم">{day.date}</td>
+                                <td data-label="المادة">{sit.subjectLabel}</td>
+                                <td data-label="الوقت">{sit.time}</td>
+                                <td data-label="ملاحظة">{sit.note ?? '—'}</td>
+                              </tr>
+                            )),
+                          )}
+                        </tbody>
+                      </table>
+                    </div>
+                  </div>
+                ))}
+                {!schedules.filter((x) => x.status === 'approved').length && (
+                  <p className="card-note">مفيش جدول معتمد للترم ده لسه.</p>
+                )}
+              </>
+            )}
+
+            {examView === 'marks' && (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr>
+                      <th>الدارس</th>
+                      {(exam?.subjects ?? []).map((sub) => (
+                        <th key={sub.key}>{sub.label}</th>
+                      ))}
+                      <th>المجموع</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {states.map((st) => (
+                      <tr key={st.student.id}>
+                        <td data-label="الدارس">{st.student.name}</td>
+                        {(exam?.subjects ?? []).map((sub) => {
+                          const row = examResults.find(
+                            (r) => r.studentId === st.student.id && r.subjectKey === sub.key,
+                          );
+                          return (
+                            <td key={sub.key} data-label={sub.label}>
+                              {row ? `${row.mark} / ${sub.maxScore}` : '—'}
+                            </td>
+                          );
+                        })}
+                        <td data-label="المجموع">
+                          {st.examPercent === null ? '—' : `${st.examPercent}٪`}
+                        </td>
+                      </tr>
+                    ))}
+                    {!states.length && <tr><td colSpan={(exam?.subjects.length ?? 0) + 2}>مفيش دارسين.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {examView === 'makeup' && (
+              <div className="table-wrap">
+                <table>
+                  <thead>
+                    <tr><th>الجلسة</th><th>الدارس</th><th>المادة</th><th>قبل</th><th>بعد</th><th>من</th></tr>
+                  </thead>
+                  <tbody>
+                    {makeupRows.map((r) => (
+                      <tr key={r.id}>
+                        <td data-label="الجلسة">{sittings.find((x) => x.id === r.sittingId)?.date ?? r.sittingId}</td>
+                        <td data-label="الدارس">{r.studentName}</td>
+                        <td data-label="المادة">{r.subjectLabel}</td>
+                        <td data-label="قبل">{r.originalMark === null ? 'غايب' : r.originalMark}</td>
+                        <td data-label="بعد">{r.mark}</td>
+                        <td data-label="من">{r.maxScore}</td>
+                      </tr>
+                    ))}
+                    {!makeupRows.length && <tr><td colSpan={6}>مفيش امتحانات تخلفات مسجلة للترم ده.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
             <div className="print-sign">
               <span>التاريخ: {new Date().toLocaleDateString('ar-EG')}</span>
               <span>أعدّه: {profile?.name || profile?.email || '—'}</span>

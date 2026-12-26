@@ -8,6 +8,7 @@ import { listPendingDrafts } from '../lib/examSchedule';
 import { listPendingResultDrafts } from '../lib/resultCycle';
 import { listSubmittedNotes } from '../lib/data';
 import { listCorrections } from '../lib/correctionRequests';
+import { listApplications } from '../lib/applications';
 import { listDuties } from '../lib/duties';
 import { computeCoursework, listCourseworkForStudent } from '../lib/coursework';
 import { listExamResultsForStudent, resolveExamSettings } from '../lib/exams';
@@ -49,6 +50,7 @@ export default function Home() {
   const [pendingResults, setPendingResults] = useState(0);
   const [myDuties, setMyDuties] = useState(0);
   const [servantsCount, setServantsCount] = useState(0);
+  const [newApplications, setNewApplications] = useState(0);
   // أرقام لوحة الدارس (§17.1): حضور، أعمال سنة، أهلية، طلبات مفتوحة
   const [sNums, setSNums] = useState<{
     att: number | null;
@@ -137,8 +139,11 @@ export default function Home() {
       ['priest', 'developer', 'amin'].includes(profile.role)
         ? listServants().catch(() => [])
         : Promise.resolve([]),
+      ['priest', 'developer', 'amin'].includes(profile.role)
+        ? listApplications().catch(() => [])
+        : Promise.resolve([]),
     ])
-      .then(([all, att, sessions, attempts, requests, drafts, submittedNotes, corrections, resultDrafts, duties, servants]) => {
+      .then(([all, att, sessions, attempts, requests, drafts, submittedNotes, corrections, resultDrafts, duties, servants, applications]) => {
         if (!alive) return;
         // الخادم بيشوف دارسيه بس
         const mine =
@@ -170,12 +175,14 @@ export default function Home() {
           resultDrafts,
           duties: duties as never,
           servants,
+          applications: (applications ?? []) as { state?: string }[],
         });
         setNotesToReview(nums.notesToReview);
         setOpenCorrections(nums.openCorrections);
         setPendingResults(nums.pendingResults);
         setMyDuties(nums.myDuties);
         setServantsCount(nums.servants);
+        setNewApplications(nums.newApplications);
       })
       .catch(() => undefined)
       .finally(() => alive && setDashLoading(false));
@@ -416,6 +423,20 @@ export default function Home() {
                       </div>
                     );
                   })}
+                {newApplications > 0 && (
+                  <div className="row">
+                    <div className="dot" aria-hidden="true">
+                      <Icon name="inbox" size={18} />
+                    </div>
+                    <div>
+                      <div className="t">{newApplications} طلب التحاق مستني مراجعة</div>
+                      <div className="d">الطلبات الجديدة بتيجي من صفحة التقديم العامة، والمراجعة من صفحة الطلبات.</div>
+                    </div>
+                    <div className="a">
+                      <Link className="btn btn-outline" to="/app/applications">راجع الطلبات</Link>
+                    </div>
+                  </div>
+                )}
                 {pendingRequests > 0 && (
                   <div className="row">
                     <div className="dot" aria-hidden="true"><Icon name="inbox" size={18} /></div>

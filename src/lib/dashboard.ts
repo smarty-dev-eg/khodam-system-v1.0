@@ -17,6 +17,7 @@ export interface DashboardInput {
   resultDrafts: unknown[];
   duties: Duty[];
   servants: unknown[];
+  applications?: { state?: string }[];
 }
 
 export interface DashboardNumbers {
@@ -27,6 +28,7 @@ export interface DashboardNumbers {
   pendingResults: number;
   myDuties: number;
   servants: number;
+  newApplications: number;
 }
 
 export function dashboardNumbers(input: DashboardInput): DashboardNumbers {
@@ -42,5 +44,7 @@ export function dashboardNumbers(input: DashboardInput): DashboardNumbers {
     pendingResults: input.resultDrafts.length,
     myDuties: input.duties.filter((d) => d.personUid === input.uid && dutyState(d) === 'active').length,
     servants: input.servants.length,
+    // طلبات الالتحاق الجديدة: الطاقم هو اللي عنده حساب، فالتنبيه بيوصله هنا (§16.3)
+    newApplications: (input.applications ?? []).filter((a) => (a.state ?? 'new') === 'new').length,
   };
 }
