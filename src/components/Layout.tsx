@@ -141,6 +141,9 @@ export default function Layout() {
         ...(can.manageAccounts(profile.role)
           ? [{ to: '/app/accounts', label: 'إدارة الحسابات', icon: 'user' as const }]
           : []),
+        ...(['amin', 'priest', 'developer'].includes(profile.role)
+          ? [{ to: '/app/decisions', label: 'سجل القرارات', icon: 'clipboard' as const }]
+          : []),
         { to: '/app/setup', label: 'تهيئة النظام', icon: 'layers' as const },
         { to: '/app/backup', label: 'النسخ الاحتياطي', icon: 'folder' as const },
         { to: '/app/settings', label: 'الإعدادات', icon: 'settings' as const },

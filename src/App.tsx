@@ -25,6 +25,7 @@ import MarkRequests from './pages/MarkRequests';
 import MyRecord from './pages/MyRecord';
 import Backup from './pages/Backup';
 import ApprovalCenter from './pages/ApprovalCenter';
+import DecisionsLog from './pages/DecisionsLog';
 import Reports from './pages/Reports';
 import Attempts from './pages/Attempts';
 import Applications from './pages/Applications';
@@ -105,6 +106,7 @@ export default function App() {
         <Route path="my" element={<MyRecord />} />
         <Route path="backup" element={<Backup />} />
         <Route path="approvals" element={<ApprovalCenter />} />
+        <Route path="decisions" element={<DecisionsLog />} />
         <Route path="reports" element={<Reports />} />
         <Route path="attempts" element={<Attempts />} />
         <Route path="applications" element={<Applications />} />

@@ -113,6 +113,14 @@ export async function listPendingResultDrafts(): Promise<ResultCycleDoc[]> {
     .sort((a, b) => `${a.termId}${a.batchId}${a.version}`.localeCompare(`${b.termId}${b.batchId}${b.version}`));
 }
 
+/** كل دورات النتائج المعتمدة — لسجل القرارات (§18.5). */
+export async function listApprovedResultCycles(): Promise<ResultCycleDoc[]> {
+  const snap = await getDocs(query(collection(db, 'termResults'), where('status', '==', 'approved')));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Omit<ResultCycleDoc, 'id'>) }))
+    .sort((a, b) => `${a.termId}${a.batchId}${a.version}`.localeCompare(`${b.termId}${b.batchId}${b.version}`));
+}
+
 export function latestCycle(
   rows: ResultCycleDoc[],
   batchId: string,

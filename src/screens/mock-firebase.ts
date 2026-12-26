@@ -308,7 +308,7 @@ const ASSIGNMENT_SUBMISSIONS = [
 
 const STUDENT_LEAVES = [
   { id: 'lv1', studentId: 's2', studentName: 'أندرو ميلاد', kind: 'postpone', reason: 'ظروف الدراسة في الثانوية العامة', startDate: '2026-12-01', endDate: '2027-02-01', decision: 'pending', createdByName: 'بيشوي سمير' },
-  { id: 'lv2', studentId: 's3', studentName: 'كيرلس عماد', kind: 'interrupt', reason: 'انتقال الأسرة خارج المنطقة', startDate: '2026-11-15', decision: 'approved', decidedByName: 'مينا فايز', decisionNote: 'اتكلمت معاه وأكد الظرف' },
+  { id: 'lv2', studentId: 's3', studentName: 'كيرلس عماد', kind: 'interrupt', reason: 'انتقال الأسرة خارج المنطقة', startDate: '2026-11-15', decision: 'approved', decidedAt: '2026-12-20', decidedByName: 'مينا فايز', decisionNote: 'اتكلمت معاه وأكد الظرف' },
 ];
 
 
