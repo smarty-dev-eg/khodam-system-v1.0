@@ -690,17 +690,34 @@ table tbody tr:hover { background: var(--paper-2); }
 }
 
 @media (max-width: 480px) {
-  /* ارتفاع الهيدر الحقيقي على الأجهزة الضيقة (اسم، ثم زر الصفحة الرئيسية، ثم الأدوات)،
-     والسايدبار المنزلق يبدأ تحته فلا يُخفي رأسه أول عنصر في القائمة. */
-  :root { --shell-bar-h: 172px; }
-  /* على أضيق الشاشات يبقى الأكونت صورته والخروج أيقونته، فيسع الهيدر سطرين،
-     ويُخفى سطر الكنيسة تحت الاسم فيبقى الاسم وزر الصفحة الرئيسية في سطر واحد. */
+  /* الهيدر على الموبايل سطر واحد: هامبرجر + اسم النظام + الجرس + الأكونت.
+     زر «الصفحة الرئيسية» اتشال لأن اللوجو بيرجع لنفس الصفحة، فالشاشة
+     بتبدأ بمحتوى الصفحة بدل ما الهيدر ياخد أول شاشة كلها. */
+  :root { --shell-bar-h: 62px; }
+  header, .appbar {
+    flex-direction: row; flex-wrap: nowrap; align-items: center; gap: 8px;
+    padding: 7px 12px; min-height: var(--shell-bar-h);
+  }
+  #mainNav { display: none; }
+  header .brand { flex: 1 1 auto; min-width: 0; }
   header .brand-sub { display: none; }
-  header .brand-name { font-size: 14px; }
+  header .brand-name { font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .header-user-tools {
+    flex: 0 0 auto; width: auto; flex-wrap: nowrap;
+    margin-inline-start: 0; gap: 6px; justify-content: flex-end;
+  }
+  .header-user-tools .quick-search-wrap { display: none; }
   .header-user-tools .user-role-text { display: none; }
-  .user-role-pill { padding: 4px 0; padding-inline-start: 10px; }
-  .header-logout-btn { padding: 6px 9px; }
+  .user-role-pill { padding: 2px 0; padding-inline-start: 6px; }
+  .header-logout-btn { padding: 4px 8px; }
   .header-logout-label { display: none; }
+}
+
+/* شريط الفلاتر اللي فيه بحث + اختيار: على الموبايل بيتحوّل لسطور بدل
+   ما يتزحلق أفقيًا (زي فلتر «بدون مجموعة» في شاشة الدفعات). */
+@media (max-width: 768px) {
+  .toolbar-filters.stack-on-mobile { flex-wrap: wrap; overflow-x: visible; }
+  .toolbar-filters.stack-on-mobile > * { flex: 1 1 100%; min-width: 0; }
 }
 
 /* ===== منتقي التاريخ المشترك: كل حقل تاريخ في النظام يفتح هذا التقويم ===== */

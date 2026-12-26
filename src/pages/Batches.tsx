@@ -335,7 +335,7 @@ export default function Batches() {
             نقل الدارس من مجموعة لمجموعة تانية مش بيلمس تاريخه: الحضور والنوتة والدرجات كلها مربوطة
             بالدارس نفسه، والنقل بيتسجل في سجل الدارس.
           </p>
-          <div className="toolbar-filters" style={{ marginBottom: 10 }}>
+          <div className="toolbar-filters stack-on-mobile" style={{ marginBottom: 10 }}>
             <input
               className="filter-select"
               type="search"
