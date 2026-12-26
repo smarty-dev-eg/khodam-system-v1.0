@@ -43,6 +43,7 @@ const STUDENTS = [
   { id: 's5', code: 'KH-22-0005-JK90', name: 'مينا صفوت', email: 'mina@example.com', phone: '0101 777 8888', batchId: 'batch-current', status: 'graduated', serialNumber: '301', group: 'مجموعة ١', servantIds: ['u-servant'], khodamBook: 'الكتاب الأول' },
   { id: 's6', code: 'KH-23-0006-LM12', name: 'بيشوي رائف', email: 'bishoy@example.com', phone: '0112 999 0000', batchId: 'batch-current', status: 'withdrawn', serialNumber: '302', group: 'مجموعة ٢', servantIds: [], khodamBook: 'الكتاب الأول' },
   { id: 's7', code: 'KH-23-0007-NP34', name: 'ديفيد سامح', email: 'david@example.com', phone: '0123 111 2222', batchId: 'batch-current', status: 'interrupted', serialNumber: '303', group: 'مجموعة ١', servantIds: [], khodamBook: 'الكتاب الأول' },
+  { id: 's9', code: 'KH-19-0009-ST78', name: 'مينا عادل', email: '', phone: '', batchId: 'batch-current', status: 'active', group: 'مجموعة ٢', servantIds: [], khodamBook: 'الكتاب الأول', importRun: { fileName: 'سجلات-2019.csv', importedAt: '2026-12-26T10:00:00.000Z', importedBy: 'u-amin', importedByName: 'مينا فايز' }, verified: false },
   { id: 's8', code: 'KH-24-0008-QR56', name: 'ستيفن ماهر', email: 'steven@example.com', phone: '0129 333 4444', batchId: 'batch-current', status: 'postponed', serialNumber: '304', group: 'مجموعة ٢', servantIds: ['u-servant'], khodamBook: 'الكتاب الثالث' },
 ];
 

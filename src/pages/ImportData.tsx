@@ -4,8 +4,8 @@ import { useToast } from '../components/Toast';
 import { useAuth } from '../lib/auth';
 import { listBatches, listStudents } from '../lib/data';
 import {
-  IMPORT_KINDS, commitStudentImport, listImportRuns, previewStudents,
-  type ImportPreview, type ImportRun,
+  IMPORT_KINDS, commitStudentImport, listImportedStudents, listImportRuns, previewStudents,
+  verifyImportedStudents, type ImportedStudentRow, type ImportPreview, type ImportRun,
 } from '../lib/imports';
 import type { Role } from '../lib/types';
 
@@ -26,13 +26,35 @@ export default function ImportData() {
   const [fileName, setFileName] = useState('');
   const [preview, setPreview] = useState<ImportPreview | null>(null);
   const [runs, setRuns] = useState<ImportRun[]>([]);
+  const [imported, setImported] = useState<ImportedStudentRow[]>([]);
+  const [verifying, setVerifying] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [ok, setOk] = useState<string | null>(null);
 
+  const loadImported = () => listImportedStudents().then(setImported).catch(() => undefined);
+
   useEffect(() => {
     listImportRuns().then(setRuns).catch(() => undefined);
+    loadImported();
   }, []);
+
+  const pending = imported.filter((r) => !r.verified);
+
+  const verify = async (ids: string[]) => {
+    if (!profile || !ids.length) return;
+    setVerifying(true);
+    setError(null);
+    try {
+      const done = await verifyImportedStudents(ids, { uid: profile.uid, name: profile.name });
+      toast.push(`اتأكد من ${done} دارس مستورد.`);
+      await loadImported();
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setVerifying(false);
+    }
+  };
 
   const context = async () => {
     const [students, batches] = await Promise.all([listStudents(), listBatches()]);
@@ -179,6 +201,53 @@ export default function ImportData() {
           </button>
         </div>
       )}
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="card-title">
+          <Icon name="check" size={18} /> مراجعة الدارسين المستوردين
+        </div>
+        <div className="gold-line" />
+        <p className="card-note">
+          كل دارس دخل باستيراد بيتسجل بمصدره وتاريخ إدخاله، وبيقعد «مش متراجع» لحد ما حد يتأكد منه —
+          الاستيراد مش اعتماد. الأرقام اللي فوق في التقارير بتشملهم عادي، بس الحالة دي بتوريك مين لسه محتاج مراجعة.
+        </p>
+        <div className="lines">
+          <div className="line"><span>مستوردين لسه ما اتراجعوش</span><b>{pending.length}</b></div>
+          <div className="line"><span>مستوردين اتأكد منهم</span><b>{imported.length - pending.length}</b></div>
+        </div>
+        <div className="table-wrap" style={{ marginTop: 12 }}>
+          <table>
+            <thead>
+              <tr><th>الدارس</th><th>الكود</th><th>الملف</th><th>تاريخ الإدخال</th><th>اللي استورد</th><th>الحالة</th><th>إجراء</th></tr>
+            </thead>
+            <tbody>
+              {pending.map((r) => (
+                <tr key={r.id}>
+                  <td data-label="الدارس">{r.name}</td>
+                  <td data-label="الكود" className="cw-code">{r.code || '—'}</td>
+                  <td data-label="الملف">{r.fileName || '—'}</td>
+                  <td data-label="تاريخ الإدخال">{r.importedAt.slice(0, 10) || '—'}</td>
+                  <td data-label="اللي استورد">{r.importedByName || '—'}</td>
+                  <td data-label="الحالة"><span className="badge badge-warning">مش متراجع</span></td>
+                  <td data-label="إجراء">
+                    <button className="btn btn-outline btn-sm" disabled={verifying || !canImport} onClick={() => verify([r.id])}>
+                      اتأكدت منه
+                    </button>
+                  </td>
+                </tr>
+              ))}
+              {!pending.length && (
+                <tr><td colSpan={7}>مفيش صفوف مستوردة مستنية مراجعة.</td></tr>
+              )}
+            </tbody>
+          </table>
+        </div>
+        {pending.length > 0 && canImport && (
+          <button className="btn btn-primary" style={{ marginTop: 12 }} disabled={verifying} onClick={() => verify(pending.map((r) => r.id))}>
+            <Icon name="check" size={16} /> اتأكد من كل اللي فوق ({pending.length})
+          </button>
+        )}
+      </div>
 
       <div className="card" style={{ marginTop: 16 }}>
         <div className="card-title">
