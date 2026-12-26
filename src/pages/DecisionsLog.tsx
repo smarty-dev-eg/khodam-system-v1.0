@@ -8,6 +8,7 @@ import { listStudents } from '../lib/data';
 import { listGraduations } from '../lib/graduation';
 import { listRecentAudit } from '../lib/markRequests';
 import { listApprovedResultCycles } from '../lib/resultCycle';
+import { POLICY_ITEMS, openCount, settledCount, type PolicyState } from '../lib/policyLog';
 import type { Role } from '../lib/types';
 
 /**
@@ -65,6 +66,7 @@ export default function DecisionsLog() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState('');
+  const [policyTab, setPolicyTab] = useState<PolicyState>('open');
   const [kind, setKind] = useState('all');
 
   const canView = Boolean(profile && VIEWERS.includes(profile.role));
@@ -271,6 +273,55 @@ export default function DecisionsLog() {
           </div>
         </div>
       )}
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="card-title">
+          <Icon name="target" size={18} /> نقاط محتاجة قرار ({openCount()})
+        </div>
+        <div className="gold-line" />
+        <p className="card-note">
+          دي النقاط اللي الماستر برومبت سايبها مفتوحة أو متعارضة (§19). لحد ما تتقرر، النظام ماشي
+          على اللي محسوم بس، ومفيش قاعدة مخترعة في الكود. اللي محسوم مكتوب جنبه فين بيتظبط،
+          لأن حتى المحسوم بيتغيّر من الإعدادات مش من الكود.
+        </p>
+        <div className="tabs">
+          <button
+            type="button"
+            className={`tab${policyTab === 'open' ? ' active' : ''}`}
+            onClick={() => setPolicyTab('open')}
+          >
+            مستني قرار ({openCount()})
+          </button>
+          <button
+            type="button"
+            className={`tab${policyTab === 'settled' ? ' active' : ''}`}
+            onClick={() => setPolicyTab('settled')}
+          >
+            محسوم ومطبّق ({settledCount()})
+          </button>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الموضوع</th>
+                <th>النقطة</th>
+                <th>{policyTab === 'open' ? 'المطلوب' : 'فين بيتظبط'}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {POLICY_ITEMS.filter((i) => i.state === policyTab).map((i) => (
+                <tr key={i.id}>
+                  <td data-label="الموضوع">{i.topic}</td>
+                  <td data-label="النقطة">{i.text}</td>
+                  <td data-label={policyTab === 'open' ? 'المطلوب' : 'فين بيتظبط'}>
+                    {policyTab === 'open' ? i.needed : i.where}
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
     </>
   );
 }
