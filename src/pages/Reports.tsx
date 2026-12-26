@@ -2,7 +2,17 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../lib/auth';
 import { useSettings } from '../lib/settings';
 import { serviceInfo } from '../lib/service';
-import { listAllAttendance, listBatches, listSessions, listStudents, listTerms } from '../lib/data';
+import { listAllAttendance, listBatches, listSessions, listServants, listStudents, listTerms } from '../lib/data';
+import { dutyState, listDuties, type Duty } from '../lib/duties';
+import {
+  CORRECTION_STATE_LABEL,
+  CORRECTION_TYPE_LABEL,
+  listCorrections,
+  type CorrectionRequest,
+} from '../lib/correctionRequests';
+import { listPendingRequests } from '../lib/markRequests';
+import { listPendingDrafts } from '../lib/examSchedule';
+import { listPendingResultDrafts } from '../lib/resultCycle';
 import { listBooks, type BookOption } from '../lib/examSchedule';
 import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
 import { computeCoursework, listCourseworkForTerm, type CourseworkScore } from '../lib/coursework';
@@ -20,7 +30,7 @@ export default function Reports() {
   const { settings } = useSettings();
   const churchName = serviceInfo(settings).name;
 
-  const [tab, setTab] = useState<'term' | 'student'>('term');
+  const [tab, setTab] = useState<'term' | 'student' | 'staff' | 'admin' | 'archive'>('term');
   const [terms, setTerms] = useState<Term[]>([]);
   const [termId, setTermId] = useState('');
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -37,9 +47,35 @@ export default function Reports() {
   const [eligFilter, setEligFilter] = useState<'all' | 'eligible' | 'not'>('all');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  // مجموعات التقارير (§17.4): الخدام، الإدارة، الأرشيف
+  const [staffRows, setStaffRows] = useState<{ uid: string; name: string; email: string }[]>([]);
+  const [dutyRows, setDutyRows] = useState<Duty[]>([]);
+  const [corrections, setCorrections] = useState<CorrectionRequest[]>([]);
+  const [pendingMarks, setPendingMarks] = useState(0);
+  const [pendingSchedules, setPendingSchedules] = useState(0);
+  const [pendingResults, setPendingResults] = useState(0);
 
   const exam = resolveExamSettings(settings);
   const isStudent = profile?.role === 'student';
+
+  useEffect(() => {
+    if (!profile || profile.role === 'student') return;
+    Promise.all([
+      listServants().catch(() => []),
+      listDuties().catch(() => []),
+      listCorrections().catch(() => []),
+      listPendingRequests().catch(() => []),
+      listPendingDrafts().catch(() => []),
+      listPendingResultDrafts().catch(() => []),
+    ]).then(([staff, duties, corrections, marks, schedules, results]) => {
+      setStaffRows(staff as { uid: string; name: string; email: string }[]);
+      setDutyRows(duties as Duty[]);
+      setCorrections(corrections as CorrectionRequest[]);
+      setPendingMarks((marks as unknown[]).length);
+      setPendingSchedules((schedules as unknown[]).length);
+      setPendingResults((results as unknown[]).length);
+    }).catch(() => undefined);
+  }, [profile]);
 
   useEffect(() => {
     listTerms().then((t) => {
@@ -172,10 +208,19 @@ export default function Reports() {
           <button className={tab === 'student' ? 'active' : ''} onClick={() => setTab('student')}>
             كشف دارس
           </button>
+          <button className={tab === 'staff' ? 'active' : ''} onClick={() => setTab('staff')}>
+            الخدام والتكليفات
+          </button>
+          <button className={tab === 'admin' ? 'active' : ''} onClick={() => setTab('admin')}>
+            الإدارة والطلبات
+          </button>
+          <button className={tab === 'archive' ? 'active' : ''} onClick={() => setTab('archive')}>
+            الأرشيف
+          </button>
         </div>
       )}
 
-      {!isStudent && (
+      {!isStudent && (tab === 'term' || tab === 'student') && (
         <div className="toolbar print-actions">
           <div className="toolbar-filters">
             <select className="filter-select" value={termId} onChange={(e) => setTermId(e.target.value)} aria-label="الترم">
@@ -385,6 +430,112 @@ export default function Reports() {
           )}
         </>
       )}
+      {!loading && tab === 'staff' && (
+        <div className="card">
+          <div className="card-title">
+            <Icon name="users" /> الخدام والتكليفات — {staffRows.length} خادم
+          </div>
+          <div className="gold-line" />
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr><th>الخادم</th><th>الإيميل</th><th>الدارسين المسندين</th><th>تكليفات سارية</th></tr>
+              </thead>
+              <tbody>
+                {staffRows.map((x) => (
+                  <tr key={x.uid}>
+                    <td data-label="الخادم">{x.name}</td>
+                    <td data-label="الإيميل">{x.email}</td>
+                    <td data-label="الدارسين المسندين">
+                      {students.filter((st) => (st.servantIds ?? []).includes(x.uid)).length}
+                    </td>
+                    <td data-label="تكليفات سارية">
+                      {dutyRows.filter((d) => d.personUid === x.uid && dutyState(d) === 'active').length}
+                    </td>
+                  </tr>
+                ))}
+                {!staffRows.length && (
+                  <tr><td colSpan={4}>مفيش خدام مسجلين.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {!loading && tab === 'admin' && (
+        <div className="card">
+          <div className="card-title">
+            <Icon name="clipboard" /> الإدارة والطلبات
+          </div>
+          <div className="gold-line" />
+          <div className="lines">
+            <div className="line"><span>طلبات تعديل درجات مستنية</span><b>{pendingMarks}</b></div>
+            <div className="line"><span>جداول امتحانات مستنية اعتماد</span><b>{pendingSchedules}</b></div>
+            <div className="line"><span>نتائج ترم مستنية اعتماد</span><b>{pendingResults}</b></div>
+            <div className="line">
+              <span>طلبات تصحيح مفتوحة</span>
+              <b>{corrections.filter((c) => c.state !== 'closed').length}</b>
+            </div>
+          </div>
+          <div className="table-wrap" style={{ marginTop: 12 }}>
+            <table>
+              <thead>
+                <tr><th>الطلب</th><th>النوع</th><th>الدارس</th><th>الحالة</th></tr>
+              </thead>
+              <tbody>
+                {corrections
+                  .filter((c) => c.state !== 'closed')
+                  .slice(0, 50)
+                  .map((c) => (
+                    <tr key={c.id}>
+                      <td data-label="الطلب">{c.target}</td>
+                      <td data-label="النوع">{CORRECTION_TYPE_LABEL[c.type] ?? c.type}</td>
+                      <td data-label="الدارس">{c.studentName ?? '—'}</td>
+                      <td data-label="الحالة">{CORRECTION_STATE_LABEL[c.state] ?? c.state}</td>
+                    </tr>
+                  ))}
+                {!corrections.filter((c) => c.state !== 'closed').length && (
+                  <tr><td colSpan={4}>مفيش طلبات مفتوحة.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {!loading && tab === 'archive' && (
+        <div className="card">
+          <div className="card-title">
+            <Icon name="folder" /> الأرشيف
+          </div>
+          <div className="gold-line" />
+          <p className="card-note">الدارسين اللي ملفهم اتقفل أو اتخرج — السجلات بتفضل قابلة للرجوع.</p>
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr><th>الدارس</th><th>الكود</th><th>الحالة</th><th>الدفعة</th></tr>
+              </thead>
+              <tbody>
+                {students
+                  .filter((st) => ['graduated', 'withdrawn', 'interrupted'].includes(st.status))
+                  .map((st) => (
+                    <tr key={st.id}>
+                      <td data-label="الدارس">{st.name}</td>
+                      <td data-label="الكود">{st.code}</td>
+                      <td data-label="الحالة">{st.status}</td>
+                      <td data-label="الدفعة">{batches.find((b) => b.id === st.batchId)?.name ?? '—'}</td>
+                    </tr>
+                  ))}
+                {!students.filter((st) => ['graduated', 'withdrawn', 'interrupted'].includes(st.status)).length && (
+                  <tr><td colSpan={4}>مفيش ملفات في الأرشيف.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
     </>
   );
 }
