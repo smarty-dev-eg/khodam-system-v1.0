@@ -74,7 +74,10 @@ export default function CorrectionCenter() {
   const [params] = useSearchParams();
   const [selected, setSelected] = useState<string | null>(params.get('open'));
 
-  const [type, setType] = useState<CorrectionType>('personalData');
+  const [type, setType] = useState<CorrectionType>(() => {
+    const t = new URLSearchParams(window.location.hash.split('?')[1] ?? '').get('type');
+    return CORRECTION_TYPES.includes(t as CorrectionType) ? (t as CorrectionType) : 'personalData';
+  });
   const [studentId, setStudentId] = useState('');
   const [target, setTarget] = useState('');
   const [currentValue, setCurrentValue] = useState('');
@@ -253,13 +256,6 @@ export default function CorrectionCenter() {
           <p className="sub">
             {rows.length} طلب · {counts.new} جديد · {counts.reviewing + counts.needsInfo} تحت المراجعة
           </p>
-        </div>
-        <div className="acts">
-          {canReview && (
-            <Link className="btn btn-outline" to="/app/requests">
-              <Icon name="clipboard" size={16} /> طلبات تعديل درجات الامتحانات
-            </Link>
-          )}
         </div>
       </div>
 

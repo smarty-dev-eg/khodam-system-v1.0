@@ -156,7 +156,7 @@ export default function Exams() {
         </div>
         <div className="acts">
           {!canWrite && !isStudent && (
-            <Link className="btn btn-primary" to="/app/requests">
+            <Link className="btn btn-primary" to="/app/corrections?type=examMark">
               <Icon name="pencil" size={16} /> طلب تعديل درجة
             </Link>
           )}

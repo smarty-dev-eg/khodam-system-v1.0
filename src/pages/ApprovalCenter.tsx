@@ -288,7 +288,7 @@ export default function ApprovalCenter() {
                         <td data-label="إلى">{r.newMark}</td>
                         <td data-label="طلبها">{r.requestedByName}</td>
                         <td data-label="قرار">
-                          <Link className="btn btn-outline" to="/app/requests">
+                          <Link className="btn btn-outline" to="/app/corrections?type=examMark">
                             راجع الطلب
                           </Link>
                         </td>
