@@ -99,6 +99,13 @@ export interface Student {
   feeAmount?: string;
   feeDate?: string;
   notes?: string;
+  /** استيراد تاريخي (§15.2): مصدر الصف وتاريخ إدخاله */
+  importRun?: { fileName: string; importedAt: string; importedBy: string; importedByName: string };
+  /** المستورد مش معتمد تلقائيًا — بيتحول true لما حد يراجعه */
+  verified?: boolean;
+  verifiedBy?: string;
+  verifiedByName?: string;
+  verifiedAt?: unknown;
   createdAt?: unknown;
   createdBy?: string;
   updatedAt?: unknown;

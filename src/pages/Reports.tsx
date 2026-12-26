@@ -208,6 +208,13 @@ export default function Reports() {
     [pool],
   );
 
+  // الأهلية والنتائج والتقديرات على اللي لسه في الخدمة بس — نفس قاعدة النوتة والغياب.
+  // الخريج والمنسحب والمنقطع والمؤجل مش بيتحسبوا مؤهلين ولا غير مؤهلين.
+  const resultStates = useMemo(() => {
+    const ids = new Set(activePool.map((s) => s.id));
+    return states.filter((s) => ids.has(s.student.id));
+  }, [states, activePool]);
+
   const absenceRows = useMemo(() => {
     if (!settings) return [];
     return recurringAbsence({
@@ -1142,6 +1149,12 @@ export default function Reports() {
             <div className="gold-line" />
             <p className="card-note">
               الأرقام محسوبة من نفس محرّك الأهلية والنتيجة اللي الشاشات بتستخدمه — مش مدخلة يدوي.
+              {resultView !== 'graduation' && (
+                <>
+                  {' '}الحساب على المنتظمين والمستمعين بس ({resultStates.length} دارس)؛ الخريج والمنسحب
+                  والمنقطع والمؤجل مش محسوبين.
+                </>
+              )}
               {resultView === 'retake' && (
                 <>
                   {' '}الإعادة: محاولة الدارس رقمها أكبر من ١ أو حالتها إعادة. الاستكمال: مواد لسه محتاجة
@@ -1154,17 +1167,17 @@ export default function Reports() {
               <>
                 <div className="lines">
                   <div className="line">
-                    <span>مؤهلين</span><b>{states.filter((x) => x.eligible).length}</b>
+                    <span>مؤهلين</span><b>{resultStates.filter((x) => x.eligible).length}</b>
                   </div>
                   <div className="line">
-                    <span>غير مؤهلين</span><b>{states.filter((x) => !x.eligible).length}</b>
+                    <span>غير مؤهلين</span><b>{resultStates.filter((x) => !x.eligible).length}</b>
                   </div>
                 </div>
                 <div className="table-wrap" style={{ marginTop: 12 }}>
                   <table>
                     <thead><tr><th>الدارس</th><th>الحضور</th><th>أعمال السنة</th><th>الأهلية</th><th>الأسباب</th></tr></thead>
                     <tbody>
-                      {states.filter((x) => !x.eligible).map((x) => (
+                      {resultStates.filter((x) => !x.eligible).map((x) => (
                         <tr key={x.student.id}>
                           <td data-label="الدارس">{x.student.name}</td>
                           <td data-label="الحضور">{x.attendancePercent}٪</td>
@@ -1173,7 +1186,7 @@ export default function Reports() {
                           <td data-label="الأسباب">{x.reasons.join(' · ') || '—'}</td>
                         </tr>
                       ))}
-                      {!states.filter((x) => !x.eligible).length && (
+                      {!resultStates.filter((x) => !x.eligible).length && (
                         <tr><td colSpan={5}>كل الدارسين مؤهلين.</td></tr>
                       )}
                     </tbody>
@@ -1185,15 +1198,15 @@ export default function Reports() {
             {resultView === 'passFail' && (
               <>
                 <div className="lines">
-                  <div className="line"><span>ناجحين</span><b>{states.filter((x) => x.result === 'pass').length}</b></div>
-                  <div className="line"><span>راسبين</span><b>{states.filter((x) => x.result === 'fail').length}</b></div>
-                  <div className="line"><span>لسه</span><b>{states.filter((x) => x.result === 'pending').length}</b></div>
+                  <div className="line"><span>ناجحين</span><b>{resultStates.filter((x) => x.result === 'pass').length}</b></div>
+                  <div className="line"><span>راسبين</span><b>{resultStates.filter((x) => x.result === 'fail').length}</b></div>
+                  <div className="line"><span>لسه</span><b>{resultStates.filter((x) => x.result === 'pending').length}</b></div>
                 </div>
                 <div className="table-wrap" style={{ marginTop: 12 }}>
                   <table>
                     <thead><tr><th>الدارس</th><th>الامتحان</th><th>النتيجة</th></tr></thead>
                     <tbody>
-                      {states.map((x) => (
+                      {resultStates.map((x) => (
                         <tr key={x.student.id}>
                           <td data-label="الدارس">{x.student.name}</td>
                           <td data-label="الامتحان">{x.examPercent === null ? '—' : `${x.examPercent}٪`}</td>
@@ -1219,7 +1232,7 @@ export default function Reports() {
                 <table>
                   <thead><tr><th>الدارس</th><th>نسبة الامتحان</th><th>التقدير</th></tr></thead>
                   <tbody>
-                    {states.map((x) => {
+                    {resultStates.map((x) => {
                       const band = gradeFor(x.examPercent, gradeSettings);
                       return (
                         <tr key={x.student.id}>
@@ -1261,7 +1274,7 @@ export default function Reports() {
               // اللي لسه ما اترصدلهوش حاجة مش "محتاج تخلف"، ده لسه ما اتقيّمش.
               const graded = new Set(examResults.map((r) => r.studentId));
               const needs = makeupNeeds(
-                states.filter((x) => graded.has(x.student.id)).map((x) => ({ id: x.student.id, name: x.student.name })),
+                resultStates.filter((x) => graded.has(x.student.id)).map((x) => ({ id: x.student.id, name: x.student.name })),
                 examResults,
                 exam,
               );
@@ -1269,7 +1282,7 @@ export default function Reports() {
               const pendingNeeds = needs.filter((n) => !doneKeys.has(`${n.studentId}|${n.subjectKey}`));
               const attemptOf = (studentId: string) =>
                 attempts.find((a) => a.studentId === studentId) ?? null;
-              const rows = states
+              const rows = resultStates
                 .map((x) => {
                   const att = attemptOf(x.student.id);
                   const myNeeds = needs.filter((n) => n.studentId === x.student.id);

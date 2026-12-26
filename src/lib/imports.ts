@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, serverTimestamp, writeBatch } from 'firebase/firestore';
+import { collection, doc, getDocs, serverTimestamp, updateDoc, writeBatch } from 'firebase/firestore';
 import { db } from './firebase';
 import type { Student } from './types';
 
@@ -254,4 +254,52 @@ export async function listImportRuns(): Promise<ImportRun[]> {
   return snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as Omit<ImportRun, 'id'>) }))
     .sort((a, b) => String(b.importedAt ?? '').localeCompare(String(a.importedAt ?? '')));
+}
+
+export interface ImportedStudentRow {
+  id: string;
+  name: string;
+  code: string;
+  status: string;
+  fileName: string;
+  importedAt: string;
+  importedByName: string;
+  verified: boolean;
+}
+
+/** الدارسين اللي دخلوا باستيراد — عشان تفرقهم عن اللي اتسجلوا جوه النظام (§15.2). */
+export async function listImportedStudents(): Promise<ImportedStudentRow[]> {
+  const snap = await getDocs(collection(db, 'students'));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Omit<Student, 'id'>) }))
+    .filter((s) => Boolean(s.importRun))
+    .map((s) => ({
+      id: s.id,
+      name: s.name,
+      code: s.code ?? '',
+      status: s.status ?? '',
+      fileName: s.importRun?.fileName ?? '',
+      importedAt: s.importRun?.importedAt ?? '',
+      importedByName: s.importRun?.importedByName ?? '',
+      verified: s.verified === true,
+    }))
+    .sort((a, b) => a.name.localeCompare(b.name, 'ar'));
+}
+
+/** مراجعة صف مستورد: بيبقى معتمد بعد المراجعة بس، مش تلقائي. */
+export async function verifyImportedStudents(
+  ids: string[],
+  actor: { uid: string; name: string },
+): Promise<number> {
+  let done = 0;
+  for (const id of ids) {
+    await updateDoc(doc(db, 'students', id), {
+      verified: true,
+      verifiedBy: actor.uid,
+      verifiedByName: actor.name,
+      verifiedAt: serverTimestamp(),
+    });
+    done++;
+  }
+  return done;
 }
