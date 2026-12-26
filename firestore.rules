@@ -469,6 +469,31 @@ service cloud.firestore {
 
     // تنبيهات داخل التطبيق: كل تنبيه لمستخدم بعينه أو لدور كامل.
     // القراءة لصاحبه أو لدوره، والإنشاء بيحمل الكاتب، والتحديث للمستلم على read بس.
+    // ---------------- التحضيرات والواجبات والأبحاث (§9.4) ----------------
+    match /assignments/{id} {
+      allow read: if signedIn();
+      allow create: if isStaff() &&
+        request.resource.data.maxScore > 0 &&
+        request.resource.data.title is string &&
+        request.resource.data.title.size() >= 3;
+      allow update, delete: if isRole('priest') || isRole('developer');
+    }
+
+    match /assignmentSubmissions/{id} {
+      // الطاقم بيقرا التسليمات، والدارس بيقرا تسليمه هو بس
+      allow read: if isStaff() || isServant() ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create: if isStaff() ||
+        (isRole('student') && request.resource.data.studentId == profile().linkedId);
+      // الدارس بيعدّل نص تسليمه بس، وممنوع يكتب درجة أو يغيّر تقييم
+      allow update: if isStaff() || isServant() ||
+        (isRole('student') && resource.data.studentId == profile().linkedId &&
+          resource.data.score == null &&
+          request.resource.data.score == null &&
+          request.resource.data.status != 'graded');
+      allow delete: if isRole('developer');
+    }
+
     match /notifications/{id} {
       // كل سطر لوحده: الاستعلام اللي بيفلتر بـtoUserId بيتقاس على السطر بتاعه،
       // واللي بيفلتر بـtoRole كذلك. لو اتكتبوا في شرط واحد بيفشل الاتنين.
@@ -483,17 +508,6 @@ service cloud.firestore {
       allow update: if signedIn() && resource.data.toRole == role() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['read']);
       allow delete: if isRole('developer');
-    }
-
-    match /assignments/{id} {
-      allow read: if signedIn();
-      allow write: if isServant();
-    }
-
-    match /submissions/{id} {
-      allow read: if isServant() || (isRole('student') && resource.data.studentId == profile().linkedId);
-      allow write: if isRole('student') && request.resource.data.studentId == profile().linkedId
-        || isServant();
     }
 
     // ---------------- الإعدادات ----------------

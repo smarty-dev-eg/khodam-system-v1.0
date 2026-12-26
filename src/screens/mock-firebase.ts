@@ -284,6 +284,16 @@ const APPLICATIONS = [
   },
 ];
 
+const ASSIGNMENTS = [
+  { id: 'as1', title: 'تحضير درس الإيمان', kind: 'prep', description: 'التحضير من الكتاب الأول ص ١٢', batchId: 'batch-current', bookId: 'book-1', bookTitle: 'الكتاب الأول', termId: '2026-T1', dueDate: '2026-12-20', maxScore: 10, createdBy: 'u-amin', createdByName: 'مينا فايز' },
+  { id: 'as2', title: 'واجب الأسرار السبعة', kind: 'homework', description: '', batchId: 'batch-current', bookId: 'book-1', bookTitle: 'الكتاب الأول', termId: '2026-T1', dueDate: '2026-12-27', maxScore: 15, createdBy: 'u-amin', createdByName: 'مينا فايز' },
+];
+
+const ASSIGNMENT_SUBMISSIONS = [
+  { id: 'as1_s1', assignmentId: 'as1', studentId: 's1', studentName: 'مارك رامي', text: 'التحضير كامل مع المراجع', submittedAt: '2026-12-19T18:20:00.000Z', status: 'graded', score: 9, gradedByName: 'بيشوي سمير', servantIds: ['u-servant'], batchId: 'batch-current' },
+  { id: 'as1_s2', assignmentId: 'as1', studentId: 's2', studentName: 'أندرو ميلاد', text: 'كتبت النقط الأساسية', submittedAt: '2026-12-22T19:00:00.000Z', status: 'late', score: null, servantIds: ['u-servant'], batchId: 'batch-current' },
+];
+
 const STUDENT_LEAVES = [
   { id: 'lv1', studentId: 's2', studentName: 'أندرو ميلاد', kind: 'postpone', reason: 'ظروف الدراسة في الثانوية العامة', startDate: '2026-12-01', endDate: '2027-02-01', decision: 'pending', createdByName: 'بيشوي سمير' },
   { id: 'lv2', studentId: 's3', studentName: 'كيرلس عماد', kind: 'interrupt', reason: 'انتقال الأسرة خارج المنطقة', startDate: '2026-11-15', decision: 'approved', decidedByName: 'مينا فايز', decisionNote: 'اتكلمت معاه وأكد الظرف' },
@@ -399,6 +409,8 @@ const COLLECTIONS: Record<string, any[]> = {
   policyVersions: POLICY_VERSIONS,
   graduations: GRADUATIONS,
   studentLeaves: STUDENT_LEAVES,
+  assignments: ASSIGNMENTS,
+  assignmentSubmissions: ASSIGNMENT_SUBMISSIONS,
   terms: [{ id: '2026-T1', name: 'الترم الأول ٢٠٢٦', startDate: '2026-07-01', endDate: '2026-12-31' }],
   books: [{ id: 'book-1', number: 1, title: 'الكتاب الأول' }],
 };

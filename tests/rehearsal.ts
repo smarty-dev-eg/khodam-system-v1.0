@@ -36,6 +36,15 @@ import { toCsv } from '../src/lib/csv';
 import { bookOptionsFor, listBooks } from '../src/lib/examSchedule';
 import { listNotesForStudent } from '../src/lib/data';
 import { decideLeave, listAllLeaves, requestLeave } from '../src/lib/studentLeaves';
+import {
+  createAssignment,
+  getMySubmission,
+  gradeSubmission,
+  listAssignmentsForTerm,
+  submissionId,
+  submissionStatus,
+  submitAssignment,
+} from '../src/lib/assignments';
 import { listCourseworkForStudent } from '../src/lib/coursework';
 import { listExamResultsForStudent } from '../src/lib/exams';
 import { BASE_BOOKS, BASE_SETTINGS } from '../src/lib/setupData';
@@ -921,6 +930,88 @@ async function main() {
     const after = await listBooks();
     assert(!after.some((b) => b.title === 'كتاب التمرين'), 'كتاب التمرين فضل بعد التنظيف');
     return `الكتب من Firestore (${after.length}) · كتاب جديد ظهر فورًا · كتاب الدارس الغريب فضل في الاختيارات · الخادم بيقرا والكتابة ممنوعة عليه`;
+  });
+
+  await step(12.93, 'التحضيرات والواجبات (§9.4): إنشاء، تسليم الدارس، تقييم الطاقم، ومنع الدارس من التقييم', async () => {
+    await signIn('amin');
+    const actor = { uid: uids.amin, name: 'مينا فايز' };
+    const aId = await createAssignment(
+      {
+        title: 'تحضير درس التمرين',
+        kind: 'prep',
+        description: 'من الكتاب الأول',
+        batchId: 'batch-current',
+        bookId: 'book-1',
+        bookTitle: 'الكتاب الأول',
+        termId: '2026-T1',
+        dueDate: '2026-12-31',
+        maxScore: 10,
+      },
+      actor,
+    );
+    const list = await listAssignmentsForTerm('2026-T1');
+    const assignment = list.find((a) => a.id === aId)!;
+    assert(assignment && assignment.maxScore === 10, 'التكليف مش مسجل صح');
+
+    // الخادم مش من الطاقم المسموح له بإنشاء تكليف
+    await signIn('servant');
+    let servantDenied = false;
+    try {
+      await createAssignment(
+        { title: 'محاولة خادم', kind: 'homework', batchId: 'batch-current', termId: '2026-T1', dueDate: '2026-12-31', maxScore: 5 },
+        { uid: uids.servant, name: 'بيشوي سمير' },
+      );
+    } catch {
+      servantDenied = true;
+    }
+    assert(servantDenied, 'الخادم قدر ينشئ تكليف — المفروض للطاقم بس');
+
+    // الدارس يسلّم
+    const mine = created[0];
+    await signInWithEmailAndPassword(auth, 'test1@rehearsal.test', PASS);
+    const uid = auth.currentUser?.uid ?? '';
+    setViewer({ uid, email: 'test1@rehearsal.test', name: mine.name, role: 'student', status: 'active', linkedId: mine.id } as never);
+    await submitAssignment(assignment, { id: mine.id, name: mine.name }, 'حضّرت الدرس بالكامل');
+    const sub = await getMySubmission(aId, mine.id);
+    assert(sub && sub.text.includes('حضّرت'), 'التسليم مش مسجل');
+    assert(sub!.status === 'submitted', `حالة التسليم ${sub!.status}`);
+
+    // الدارس ممنوع يقيّم نفسه أو يقرا تسليم غيره
+    let studentGraded = false;
+    try {
+      await gradeSubmission(sub!, assignment, 10, { uid, name: mine.name });
+    } catch {
+      studentGraded = true;
+    }
+    assert(studentGraded, 'الدارس قدر يقيّم تسليمه');
+    const otherId = submissionId(aId, created[1].id);
+    let readOther = false;
+    try {
+      const snap = await getDoc(doc(db, 'assignmentSubmissions', otherId));
+      readOther = snap.exists();
+    } catch {
+      readOther = false;
+    }
+    assert(!readOther, 'الدارس قدر يقرا تسليم دارس تاني');
+
+    // الطاقم يقيّم، والدرجة برة المدى بتترفض
+    await signIn('servant');
+    const forGrade = await getMySubmission(aId, mine.id);
+    let outOfRange = false;
+    try {
+      await gradeSubmission(forGrade!, assignment, 99, { uid: uids.servant, name: 'بيشوي سمير' });
+    } catch {
+      outOfRange = true;
+    }
+    assert(outOfRange, 'درجة أكبر من الدرجة العظمى اتقبلت');
+    await gradeSubmission(forGrade!, assignment, 8, { uid: uids.servant, name: 'بيشوي سمير' });
+    const graded = await getMySubmission(aId, mine.id);
+    assert(graded?.score === 8 && graded?.status === 'graded', 'التقييم ماتسجلش');
+
+    // متأخر: تسليم بعد تاريخ التسليم
+    assert(submissionStatus('2027-01-05T10:00:00.000Z', '2026-12-31') === 'late', 'المتأخر مش بيتحسب');
+    assert(submissionStatus('2026-12-30T10:00:00.000Z', '2026-12-31') === 'submitted', 'اللي في الميعاد اتعلّم متأخر');
+    return `تكليف ${assignment.title} · تسليم الدارس ${sub!.status} · الدارس ممنوع يقيّم أو يقرا غيره · الطاقم قيّم ٨/١٠ · المتأخر بيتحسب من التاريخ`;
   });
 
   await step(12.94, 'إشعارات §16: نوتة بتتقدم بتنبّه الخادم، وتكليف جديد بيوصل للمكلف', async () => {

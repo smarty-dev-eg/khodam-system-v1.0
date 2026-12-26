@@ -37,6 +37,7 @@ import MakeupExams from './pages/MakeupExams';
 import Graduation from './pages/Graduation';
 import Archive from './pages/Archive';
 import Leaves from './pages/Leaves';
+import Assignments from './pages/Assignments';
 import { configError } from './lib/firebase';
 import Icon from './components/Icon';
 
@@ -115,6 +116,7 @@ export default function App() {
         <Route path="graduation" element={<Graduation />} />
         <Route path="archive" element={<Archive />} />
         <Route path="leaves" element={<Leaves />} />
+        <Route path="assignments" element={<Assignments />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
