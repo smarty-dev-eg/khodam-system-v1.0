@@ -2,7 +2,22 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../lib/auth';
 import { useSettings } from '../lib/settings';
 import { serviceInfo } from '../lib/service';
-import { listAllAttendance, listBatches, listSessions, listServants, listStudents, listTerms } from '../lib/data';
+import {
+  listAllAttendance,
+  listAllNotes,
+  listBatches,
+  listSessions,
+  listServants,
+  listStudents,
+  listTerms,
+} from '../lib/data';
+import {
+  currentMonth,
+  noteMonths,
+  notesOverview,
+  recurringAbsence,
+  servantDistribution,
+} from '../lib/reports';
 import { dutyState, listDuties, type Duty } from '../lib/duties';
 import {
   CORRECTION_STATE_LABEL,
@@ -19,7 +34,7 @@ import { computeCoursework, listCourseworkForTerm, type CourseworkScore } from '
 import { computeExamSummary, listExamResultsForTerm, resolveExamSettings, type ExamResult } from '../lib/exams';
 import { evaluateTerm, type StudentTermState } from '../lib/eligibility';
 import Icon from '../components/Icon';
-import type { AttendanceRecord, Batch, Student, Term } from '../lib/types';
+import type { AttendanceRecord, Batch, SpiritualNote, Student, Term } from '../lib/types';
 
 /**
  * التقارير: تقرير الترم للدفعة (طباعة أو CSV) وكشف دارس للطباعة.
@@ -30,7 +45,9 @@ export default function Reports() {
   const { settings } = useSettings();
   const churchName = serviceInfo(settings).name;
 
-  const [tab, setTab] = useState<'term' | 'student' | 'staff' | 'admin' | 'archive'>('term');
+  const [tab, setTab] = useState<
+    'term' | 'student' | 'attendance' | 'notes' | 'staff' | 'admin' | 'archive'
+  >('term');
   const [terms, setTerms] = useState<Term[]>([]);
   const [termId, setTermId] = useState('');
   const [batches, setBatches] = useState<Batch[]>([]);
@@ -54,6 +71,8 @@ export default function Reports() {
   const [pendingMarks, setPendingMarks] = useState(0);
   const [pendingSchedules, setPendingSchedules] = useState(0);
   const [pendingResults, setPendingResults] = useState(0);
+  const [notes, setNotes] = useState<SpiritualNote[]>([]);
+  const [notesMonth, setNotesMonth] = useState('');
 
   const exam = resolveExamSettings(settings);
   const isStudent = profile?.role === 'student';
@@ -67,7 +86,9 @@ export default function Reports() {
       listPendingRequests().catch(() => []),
       listPendingDrafts().catch(() => []),
       listPendingResultDrafts().catch(() => []),
-    ]).then(([staff, duties, corrections, marks, schedules, results]) => {
+      listAllNotes().catch(() => []),
+    ]).then(([staff, duties, corrections, marks, schedules, results, noteRows]) => {
+      setNotes(noteRows as SpiritualNote[]);
       setStaffRows(staff as { uid: string; name: string; email: string }[]);
       setDutyRows(duties as Duty[]);
       setCorrections(corrections as CorrectionRequest[]);
@@ -146,6 +167,30 @@ export default function Reports() {
 
   const selected = states.find((s) => s.student.id === studentId) ?? states[0] ?? null;
 
+  // ---------- مجموعات التقارير (§17.4) ----------
+  const months = useMemo(() => noteMonths(notes), [notes]);
+  const activeMonth = notesMonth || months[0] || currentMonth();
+
+  const absenceRows = useMemo(() => {
+    if (!settings) return [];
+    return recurringAbsence({
+      students: pool,
+      attendance,
+      settings,
+      sessionsPlanned,
+    });
+  }, [settings, pool, attendance, sessionsPlanned]);
+
+  const notesReport = useMemo(
+    () => notesOverview({ students: pool, notes, month: activeMonth }),
+    [pool, notes, activeMonth],
+  );
+
+  const distribution = useMemo(
+    () => servantDistribution({ students, servants: staffRows }),
+    [students, staffRows],
+  );
+
   const studentWork = useMemo(() => {
     if (!settings || !selected) return null;
     return computeCoursework(settings, coursework.filter((c) => c.studentId === selected.student.id));
@@ -207,6 +252,12 @@ export default function Reports() {
           </button>
           <button className={tab === 'student' ? 'active' : ''} onClick={() => setTab('student')}>
             كشف دارس
+          </button>
+          <button className={tab === 'attendance' ? 'active' : ''} onClick={() => setTab('attendance')}>
+            الحضور والغياب
+          </button>
+          <button className={tab === 'notes' ? 'active' : ''} onClick={() => setTab('notes')}>
+            النوتة الروحية
           </button>
           <button className={tab === 'staff' ? 'active' : ''} onClick={() => setTab('staff')}>
             الخدام والتكليفات
@@ -329,6 +380,7 @@ export default function Reports() {
           </div>
           <div className="print-sign">
             <span>التاريخ: {new Date().toLocaleDateString('ar-EG')}</span>
+            <span>أعدّه: {profile?.name || profile?.email || '—'}</span>
             <span>توقيع أمين الخدمة: ....................</span>
             <span>توقيع الأب الكاهن: ....................</span>
           </div>
@@ -423,6 +475,7 @@ export default function Reports() {
 
               <div className="print-sign">
                 <span>التاريخ: {new Date().toLocaleDateString('ar-EG')}</span>
+            <span>أعدّه: {profile?.name || profile?.email || '—'}</span>
                 <span>توقيع أمين الخدمة: ....................</span>
                 <span>توقيع الأب الكاهن: ....................</span>
               </div>
@@ -430,13 +483,170 @@ export default function Reports() {
           )}
         </>
       )}
+      {!loading && tab === 'attendance' && (
+        <div className="card print-area">
+          <div className="print-head">
+            <div className="print-church">{churchName}</div>
+            <div className="print-title">الحضور والغياب — {termName}</div>
+          </div>
+          <div className="card-title">
+            <Icon name="clock" /> الحضور والغياب — {pool.length} دارس
+          </div>
+          <div className="gold-line" />
+          <p className="card-note">
+            الحدود من الإعدادات: غياب متقطع {settings?.absenceLimits.scattered} وحدة، وغياب متواصل{' '}
+            {settings?.absenceLimits.consecutive} محاضرات. اللي عدّى الحد أو قرّب منه بيتعرض هنا، الأخطر الأول.
+          </p>
+          <div className="lines">
+            <div className="line">
+              <span>عدّوا حد الغياب</span>
+              <b>{absenceRows.filter((r) => r.status === 'over').length}</b>
+            </div>
+            <div className="line">
+              <span>قربوا من الحد</span>
+              <b>{absenceRows.filter((r) => r.status === 'warning').length}</b>
+            </div>
+          </div>
+          <div className="table-wrap" style={{ marginTop: 12 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>الدارس</th>
+                  <th>الكود</th>
+                  <th>غياب (وحدات)</th>
+                  <th>غياب متواصل</th>
+                  <th>الحضور</th>
+                  <th>الموقف</th>
+                </tr>
+              </thead>
+              <tbody>
+                {absenceRows.map((r) => (
+                  <tr key={r.studentId}>
+                    <td data-label="الدارس">{r.name}</td>
+                    <td data-label="الكود" className="cw-code">{r.code}</td>
+                    <td data-label="غياب (وحدات)">{r.absentUnits}</td>
+                    <td data-label="غياب متواصل">{r.consecutive}</td>
+                    <td data-label="الحضور">{r.attendancePercent}٪</td>
+                    <td data-label="الموقف">
+                      <span className={`badge ${r.status === 'over' ? 'badge-danger' : 'badge-warning'}`}>
+                        {r.status === 'over' ? 'عدّى الحد' : 'قرب من الحد'}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+                {!absenceRows.length && (
+                  <tr><td colSpan={6}>مفيش حد عدّى الحد أو قرّب منه.</td></tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <div className="print-sign">
+            <span>التاريخ: {new Date().toLocaleDateString('ar-EG')}</span>
+            <span>أعدّه: {profile?.name || profile?.email || '—'}</span>
+          </div>
+        </div>
+      )}
+
+      {!loading && tab === 'notes' && (
+        <>
+          <div className="toolbar print-actions">
+            <div className="toolbar-filters">
+              <label className="lbl" htmlFor="note-month">الشهر</label>
+              <select
+                id="note-month"
+                className="filter-select"
+                value={activeMonth}
+                onChange={(e) => setNotesMonth(e.target.value)}
+              >
+                {(months.includes(activeMonth) ? months : [activeMonth, ...months]).map((m) => (
+                  <option key={m} value={m}>{m}</option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="card print-area">
+            <div className="print-head">
+              <div className="print-church">{churchName}</div>
+              <div className="print-title">النوتة الروحية — {activeMonth}</div>
+            </div>
+            <div className="card-title">
+              <Icon name="book" /> النوتة الروحية — {activeMonth}
+            </div>
+            <div className="gold-line" />
+            <p className="card-note">
+              الشهرية: نوتة الشهر المختار. التراكمية: كل نوتة الدارس المسجلة. الناقص: دارس مفيهوش نوتة
+              الشهر المختار (المسودة مش محسوبة).
+            </p>
+            <div className="lines">
+              <div className="line"><span>مستنية مراجعة</span><b>{notesReport.pendingReview}</b></div>
+              <div className="line"><span>اتعتمدت</span><b>{notesReport.approved}</b></div>
+              <div className="line"><span>نوتة ناقصة</span><b>{notesReport.missingCount}</b></div>
+            </div>
+            <div className="table-wrap" style={{ marginTop: 12 }}>
+              <table>
+                <thead>
+                  <tr>
+                    <th>الدارس</th>
+                    <th>الكود</th>
+                    <th>نوتة الشهر</th>
+                    <th>التراكمي</th>
+                    <th>آخر نوتة</th>
+                    <th>الموقف</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {notesReport.rows.map((r) => (
+                    <tr key={r.studentId}>
+                      <td data-label="الدارس">{r.name}</td>
+                      <td data-label="الكود" className="cw-code">{r.code}</td>
+                      <td data-label="نوتة الشهر">{r.monthCount}</td>
+                      <td data-label="التراكمي">{r.cumulative}</td>
+                      <td data-label="آخر نوتة">{r.lastDate ?? '—'}</td>
+                      <td data-label="الموقف">
+                        <span className={`badge ${r.missing ? 'badge-danger' : 'badge-success'}`}>
+                          {r.missing ? 'ناقص' : 'تمام'}
+                        </span>
+                      </td>
+                    </tr>
+                  ))}
+                  {!notesReport.rows.length && (
+                    <tr><td colSpan={6}>مفيش دارسين في الفلتر الحالي.</td></tr>
+                  )}
+                </tbody>
+              </table>
+            </div>
+            <div className="print-sign">
+              <span>التاريخ: {new Date().toLocaleDateString('ar-EG')}</span>
+              <span>أعدّه: {profile?.name || profile?.email || '—'}</span>
+            </div>
+          </div>
+        </>
+      )}
+
       {!loading && tab === 'staff' && (
         <div className="card">
           <div className="card-title">
             <Icon name="users" /> الخدام والتكليفات — {staffRows.length} خادم
           </div>
           <div className="gold-line" />
-          <div className="table-wrap">
+          <div className="lines">
+            <div className="line">
+              <span>دارسين مالهمش خادم مسند</span>
+              <b>{distribution.unassigned.length}</b>
+            </div>
+            {distribution.rows.slice(0, 6).map((r) => (
+              <div className="line" key={r.uid}>
+                <span>{r.name}</span>
+                <b>{r.count} دارس</b>
+              </div>
+            ))}
+          </div>
+          {distribution.unassigned.length > 0 && (
+            <p className="card-note">
+              بدون خادم: {distribution.unassigned.map((u) => u.name).join(' · ')}
+            </p>
+          )}
+          <div className="table-wrap" style={{ marginTop: 12 }}>
             <table>
               <thead>
                 <tr><th>الخادم</th><th>الإيميل</th><th>الدارسين المسندين</th><th>تكليفات سارية</th></tr>

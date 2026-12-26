@@ -265,6 +265,14 @@ export async function listSubmittedNotes(): Promise<SpiritualNote[]> {
     .sort((a, b) => b.date.localeCompare(a.date));
 }
 
+/** كل النوتة — لتقارير النوتة (§17.4). القواعد بترشّح على نطاق القارئ. */
+export async function listAllNotes(): Promise<SpiritualNote[]> {
+  const snap = await getDocs(scopedQuery(collection(db, 'spiritualNotes')));
+  return snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Omit<SpiritualNote, 'id'>) }))
+    .sort((a, b) => b.date.localeCompare(a.date));
+}
+
 export async function reviewNote(
   id: string,
   decision: 'reviewed' | 'draft',

@@ -23,6 +23,7 @@ import {
 } from '../src/lib/data';
 import { loadSettings, type Settings } from '../src/lib/settings';
 import { DEFAULT_GRADE_BANDS, DEFAULT_GRADE_SETTINGS, gradeFor, rankWithin, validateGradeBands } from '../src/lib/grades';
+import { notesOverview, recurringAbsence, servantDistribution } from '../src/lib/reports';
 import { BASE_BOOKS, BASE_SETTINGS } from '../src/lib/setupData';
 import { saveCourseworkScore } from '../src/lib/coursework';
 import { maybeRaiseAbsenceAlert, standingFor } from '../src/lib/absence';
@@ -723,6 +724,70 @@ async function main() {
     const bands = s.grades?.bands ?? DEFAULT_GRADE_BANDS;
     assert(bands.length === DEFAULT_GRADE_BANDS.length, 'شرائح الإعدادات ناقصة');
     return `٥ شرائح (${bands.map((b) => `${b.label} من ${b.minPercent}`).join(' · ')}) · الترتيب من النسبة المعتمدة · المرفوض: مقلوب ومكرر`;
+  });
+
+  await step(12.7, 'تقارير §17.4: الغياب المتكرر والنوتة (شهرية/تراكمية/نواقص) والتوزيعات', async () => {
+    const s = await loadSettings();
+    // غياب: دارس عدّى الحد، دارس قرب منه، دارس تمام
+    const day = (d: string) => ({ date: d, fullAbsence: false });
+    const rec = (id: string, date: string, units: number) => ({
+      id: `${id}_${date}`,
+      studentId: id,
+      sessionId: `s-${date}`,
+      date,
+      lectures: [{ index: 1, status: units >= 1 ? 'absent' : 'present', absenceUnits: units }],
+      questionsScore: 0,
+      fullAbsence: units >= 1,
+    });
+    const fakeStudents = [
+      { id: 'a', name: 'أ', code: 'K1' },
+      { id: 'b', name: 'ب', code: 'K2' },
+      { id: 'c', name: 'ج', code: 'K3' },
+    ] as never[];
+    const attendance = [
+      ...Array.from({ length: 12 }, (_, i) => rec('a', `2026-10-${String(i + 1).padStart(2, '0')}`, 1)),
+      ...Array.from({ length: 6 }, (_, i) => rec('b', `2026-10-${String(i + 1).padStart(2, '0')}`, 1)),
+    ] as never[];
+    const rows = recurringAbsence({ students: fakeStudents, attendance, settings: s, sessionsPlanned: 12 });
+    assert(rows.length === 2, `عدد صفوف الغياب ${rows.length} مش ٢`);
+    assert(rows[0].studentId === 'a' && rows[0].status === 'over', 'الأخطر مش الأول');
+    assert(rows[1].studentId === 'b', 'التاني مش اللي قرب من الحد');
+    void day;
+
+    // نوتة: واحد ليه نوتة معتمدة الشهر ده، واحد مسودة بس، واحد ليه نوتة الشهر اللي فات
+    const notes = [
+      { id: 'a_1', studentId: 'a', date: '2026-12-05', items: {}, status: 'reviewed' },
+      { id: 'a_2', studentId: 'a', date: '2026-11-20', items: {}, status: 'reviewed' },
+      { id: 'b_1', studentId: 'b', date: '2026-12-06', items: {}, status: 'submitted' },
+      { id: 'c_1', studentId: 'c', date: '2026-12-07', items: {}, status: 'draft' },
+    ] as never[];
+    const nr = notesOverview({ students: fakeStudents, notes, month: '2026-12' });
+    assert(nr.pendingReview === 1, `مستنية المراجعة ${nr.pendingReview} مش ١`);
+    assert(nr.approved === 1, `المعتمدة ${nr.approved} مش ١`);
+    // أ و ب ليهم نوتة الشهر (معتمدة/متقدمة)، ج مسودة بس = ناقص
+    assert(nr.missingCount === 1, `النواقص ${nr.missingCount} مش ١ (المسودة مش نوتة)`);
+    assert(nr.rows.find((r) => r.studentId === 'b')!.missing === false, 'المتقدمة اتحسبت ناقصة');
+    const rowA = nr.rows.find((r) => r.studentId === 'a')!;
+    assert(rowA.monthCount === 1 && rowA.cumulative === 2, `تراكمي أ ${rowA.cumulative} مش ٢`);
+    assert(rowA.lastDate === '2026-12-05', `آخر نوتة ${rowA.lastDate}`);
+    assert(nr.rows[0].missing === true, 'الناقص مش الأول في الترتيب');
+
+    // توزيعات: خادمين، واحد مالوش دارسين، ودارس بدون خادم
+    const dist = servantDistribution({
+      students: [
+        { id: 'a', name: 'أ', servantIds: ['u1'] },
+        { id: 'b', name: 'ب', servantIds: ['u1'] },
+        { id: 'c', name: 'ج', servantIds: [] },
+      ] as never[],
+      servants: [
+        { uid: 'u1', name: 'خادم ١' },
+        { uid: 'u2', name: 'خادم ٢' },
+      ],
+    });
+    assert(dist.rows[0].count === 2, `توزيع ${dist.rows[0].name} ${dist.rows[0].count} مش ٢`);
+    assert(dist.rows[1].count === 0, 'الخادم الفاضي مش صفر');
+    assert(dist.unassigned.length === 1, `بدون خادم ${dist.unassigned.length} مش ١`);
+    return `غياب متكرر ${rows.length} (عدّى/قرب) · نوتة: ${nr.approved} معتمدة و${nr.pendingReview} مستنية و${nr.missingCount} ناقصة · توزيع ${dist.rows.length} خادم و${dist.unassigned.length} بدون خادم`;
   });
 
   // ---------- ١٣) إرسال النتائج ----------
