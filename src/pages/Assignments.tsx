@@ -41,7 +41,7 @@ export default function Assignments() {
   const churchName = serviceInfo(settings).name;
 
   const isStudent = profile?.role === 'student';
-  const canCreate = ['amin', 'priest', 'developer', 'assistant'].includes(profile?.role ?? '');
+  const canCreate = ['amin', 'priest', 'assistant'].includes(profile?.role ?? '');
 
   const [terms, setTerms] = useState<Term[]>([]);
   const [termId, setTermId] = useState('');

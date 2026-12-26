@@ -55,7 +55,7 @@ export default function MarkRequests() {
   const [currentByRequest, setCurrentByRequest] = useState<Record<string, number | null>>({});
 
   const exam = resolveExamSettings(settings);
-  const isPriest = profile?.role === 'priest' || profile?.role === 'developer';
+  const isPriest = profile?.role === 'priest';
   const canRequest = profile
     ? ['servant', 'amin', 'assistant'].includes(profile.role)
     : false;

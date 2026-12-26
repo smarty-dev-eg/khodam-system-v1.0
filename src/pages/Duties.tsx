@@ -19,7 +19,7 @@ import type { Role } from '../lib/types';
  * ما بيغيّروش الدور الأساسي. الشاشة للقيادة بس (أمين/أب/مسؤول النظام).
  */
 
-const CAN_MANAGE: Role[] = ['amin', 'priest', 'developer'];
+const CAN_MANAGE: Role[] = ['amin', 'priest'];
 const STATE_LABEL: Record<string, string> = {
   active: 'ساري', ended: 'منتهي', canceled: 'ملغي', revoked: 'ملغي', expired: 'انتهت مدته',
 };

@@ -149,12 +149,12 @@ service cloud.firestore {
     // وملف الخريج بيفضل في الأرشيف (مفيش حذف).
     match /graduations/{id} {
       allow read: if isServant();
-      allow create: if (isRole('priest') || isRole('developer')) &&
+      allow create: if isRole('priest') &&
         request.resource.data.note is string &&
         request.resource.data.note.size() >= 4 &&
         request.resource.data.approvedBy == request.auth.uid;
       allow update: if false;
-      allow delete: if isRole('developer');
+      allow delete: if isRole('developer') || isRole('priest');
     }
 
     // ---------------- سريان السياسات ----------------
@@ -175,14 +175,14 @@ service cloud.firestore {
     // الدرجة الأصلية في examResults ما بتتغيرش من هنا.
     match /makeupSittings/{id} {
       allow read: if isServant();
-      allow create, update: if isRole('amin') || isRole('priest') || isRole('developer');
-      allow delete: if isRole('developer');
+      allow create, update: if isRole('amin') || isRole('priest');
+      allow delete: if isRole('developer') || isRole('priest');
     }
 
     match /makeupResults/{id} {
       allow read: if isServant();
-      allow create, update: if isRole('amin') || isRole('priest') || isRole('developer');
-      allow delete: if isRole('developer');
+      allow create, update: if isRole('amin') || isRole('priest');
+      allow delete: if isRole('developer') || isRole('priest');
     }
 
     // ---------------- مركز الطلبات (التصحيح والتظلمات) ----------------
@@ -198,7 +198,7 @@ service cloud.firestore {
         request.resource.data.reason.size() >= 6 &&
         request.resource.data.target is string &&
         request.resource.data.target.size() >= 3;
-      allow update: if isStaff();
+      allow update: if isStaff() && !isRole('developer');
       allow delete: if isRole('developer');
     }
 
@@ -212,7 +212,7 @@ service cloud.firestore {
         request.resource.data.decision == 'pending' &&
         request.resource.data.reason is string &&
         request.resource.data.reason.size() >= 4;
-      allow update: if isStaff();
+      allow update: if isStaff() && !isRole('developer');
       allow delete: if isRole('developer');
     }
 
@@ -222,14 +222,16 @@ service cloud.firestore {
     match /attempts/{id} {
       allow read: if isServant() ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
-      allow create, update: if isRole('amin') || isRole('priest') || isRole('developer');
-      allow delete: if isRole('developer');
+      allow create, update: if isRole('amin') || isRole('priest');
+      allow delete: if isRole('developer') || isRole('priest');
     }
 
     // ---------------- الدفعات والمنهج ----------------
+    // الدفعة والكتب والترمات: أمين الخدمة بيديرها (إنشاء دفعة وتوزيع دارسين)،
+    // والأب الكاهن بيعتمد، ومسؤول النظام للصيانة. مفيش حذف لدفعة فيها دارسين.
     match /batches/{id} {
       allow read: if signedIn();
-      allow write: if isRole('priest') || isRole('developer');
+      allow write: if isLeadership();
     }
 
     match /books/{id} {
@@ -268,7 +270,7 @@ service cloud.firestore {
         request.resource.data.studentId == resource.data.studentId;
       allow update: if isLeadership() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['servantIds', 'batchId']);
-      allow delete: if isRole('developer');
+      allow delete: if isRole('developer') || isRole('priest');
     }
 
     // ---------------- النوتة الروحية ----------------
@@ -330,18 +332,18 @@ service cloud.firestore {
     match /examSchedules/{id} {
       allow read: if isServant() ||
         (isRole('student') && resource.data.status == 'approved');
-      allow create: if (isRole('amin') || isRole('developer')) &&
+      allow create: if isRole('amin') &&
         request.resource.data.status == 'draft' &&
         request.resource.data.createdBy == request.auth.uid;
       allow update: if resource.data.status == 'draft' && (
-        ((isRole('amin') || isRole('developer')) && request.resource.data.status == 'draft') ||
+        (isRole('amin') && request.resource.data.status == 'draft') ||
         (isRole('priest') && request.resource.data.status == 'approved' &&
          request.resource.data.days == resource.data.days &&
          request.resource.data.version == resource.data.version &&
          request.resource.data.bookId == resource.data.bookId &&
          request.resource.data.termId == resource.data.termId)
       );
-      allow delete: if isRole('developer');
+      allow delete: if isRole('developer') || isRole('priest');
     }
 
     // طلب الالتحاق: المتقدم بيسجل من غير حساب، وبياخد رمز متابعة هو نفسه معرّف
@@ -368,11 +370,11 @@ service cloud.firestore {
     // وقت الاعتماد، فالمعتمد شاهد على اللي اتسلّم بالظبط.
     match /termResults/{id} {
       allow read: if isServant();
-      allow create: if (isRole('amin') || isRole('developer')) &&
+      allow create: if isRole('amin') &&
         request.resource.data.status == 'draft' &&
         request.resource.data.submittedBy == request.auth.uid;
       allow update: if resource.data.status == 'draft' && (
-        ((isRole('amin') || isRole('developer')) &&
+        (isRole('amin') &&
          request.resource.data.status == 'draft' &&
          request.resource.data.version == resource.data.version &&
          request.resource.data.termId == resource.data.termId &&
@@ -386,7 +388,7 @@ service cloud.firestore {
          request.resource.data.batchId == resource.data.batchId &&
          request.resource.data.submittedBy == resource.data.submittedBy)
       );
-      allow delete: if isRole('developer');
+      allow delete: if isRole('developer') || isRole('priest');
     }
 
     // درجة المادة = درجة الامتحان بس. نفس شكل workScores: القيادة والمساعد
@@ -396,11 +398,11 @@ service cloud.firestore {
       allow read: if isLeadership() || isRole('assistant') ||
         (isRole('servant') && request.auth.uid in resource.data.servantIds) ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
-      // درجة الامتحان بيكتبها الأب الكاهن (ومسؤول النظام) بس.
+      // درجة الامتحان بيكتبها الأب الكاهن بس — مسؤول النظام كمان ممنوع (§18.6).
       // أي حد تاني بيبعت طلب تعديل في examMarkRequests ومش بيقدر يكتب هنا.
-      allow create: if (isRole('priest') || isRole('developer')) &&
+      allow create: if isRole('priest') &&
         request.resource.data.recordedBy == request.auth.uid;
-      allow update: if (isRole('priest') || isRole('developer')) &&
+      allow update: if isRole('priest') &&
         request.resource.data.studentId == resource.data.studentId &&
         request.resource.data.recordedBy == request.auth.uid;
       allow update: if isLeadership() &&
@@ -433,8 +435,7 @@ service cloud.firestore {
       allow read: if isLeadership() ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
       allow create: if (isRole('amin') && request.resource.data.stage == 'initial') ||
-        (isRole('priest') && request.resource.data.stage == 'final') ||
-        isRole('developer');
+        (isRole('priest') && request.resource.data.stage == 'final');
       allow update, delete: if false;
     }
 
@@ -477,7 +478,7 @@ service cloud.firestore {
         request.resource.data.questions > 0 &&
         request.resource.data.subject is string &&
         request.resource.data.subject.size() >= 2;
-      allow update, delete: if isRole('priest') || isRole('developer');
+      allow update, delete: if isRole('priest');
     }
 
     match /competitionResults/{id} {
@@ -494,7 +495,7 @@ service cloud.firestore {
         request.resource.data.maxScore > 0 &&
         request.resource.data.title is string &&
         request.resource.data.title.size() >= 3;
-      allow update, delete: if isRole('priest') || isRole('developer');
+      allow update, delete: if isRole('priest');
     }
 
     match /assignmentSubmissions/{id} {

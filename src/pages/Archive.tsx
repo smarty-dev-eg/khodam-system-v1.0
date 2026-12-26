@@ -75,7 +75,7 @@ export default function Archive() {
   const [error, setError] = useState<string | null>(null);
   const [busyBatch, setBusyBatch] = useState('');
 
-  const canArchiveBatch = profile?.role === 'priest' || profile?.role === 'developer';
+  const canArchiveBatch = profile?.role === 'priest';
 
   const load = () => {
     setLoading(true);

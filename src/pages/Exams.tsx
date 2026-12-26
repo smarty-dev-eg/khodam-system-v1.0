@@ -36,7 +36,7 @@ export default function Exams() {
 
   const isStudent = profile?.role === 'student';
   // الدرجة بيكتبها الأب الكاهن بس. أي حد تاني بيبعت طلب تعديل.
-  const canWrite = profile ? ['priest', 'developer'].includes(profile.role) : false;
+  const canWrite = profile ? ['priest'].includes(profile.role) : false;
 
   const exam = resolveExamSettings(settings);
 

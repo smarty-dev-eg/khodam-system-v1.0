@@ -39,7 +39,7 @@ import type { Role, Student } from '../lib/types';
  * التعديل نفسه بيتم من شاشة السجل اللي بتملكه — المركز بيسجله ومش بيكتب مكانه.
  */
 
-const CAN_REVIEW: Role[] = ['amin', 'priest', 'developer'];
+const CAN_REVIEW: Role[] = ['amin', 'priest'];
 
 function formatDate(value: unknown): string {
   const ms = tsMillis(value);
@@ -560,7 +560,7 @@ export default function CorrectionCenter() {
                 {current.state === 'accepted' && current.type === 'examMark' && (
                   <button
                     className="btn btn-primary btn-sm"
-                    disabled={busy || !(profile && ['priest', 'developer'].includes(profile.role))}
+                    disabled={busy || !(profile && ['priest'].includes(profile.role))}
                     onClick={() => {
                       const subject = exam.subjects.find((x) => x.key === current.payload?.subjectKey);
                       if (!current.payload?.termId || !subject || typeof current.payload.newMark !== 'number') {
@@ -568,7 +568,7 @@ export default function CorrectionCenter() {
                         return;
                       }
                       if (!actor) return;
-                      if (!(profile && ['priest', 'developer'].includes(profile.role))) {
+                      if (!(profile && ['priest'].includes(profile.role))) {
                         setError('كتابة درجة الامتحان من صلاحية الأب الكاهن بس.');
                         return;
                       }
@@ -599,7 +599,7 @@ export default function CorrectionCenter() {
                 {current.state === 'accepted' && current.type === 'coursework' && (
                   <button
                     className="btn btn-primary btn-sm"
-                    disabled={busy || !(profile && ['priest', 'developer', 'amin'].includes(profile.role))}
+                    disabled={busy || !(profile && ['priest', 'amin'].includes(profile.role))}
                     onClick={() => {
                       const component = (settings?.work.components ?? []).find(
                         (c) => c.key === current.payload?.componentKey,
@@ -609,7 +609,7 @@ export default function CorrectionCenter() {
                         return;
                       }
                       if (!actor) return;
-                      if (!(profile && ['priest', 'developer', 'amin'].includes(profile.role))) {
+                      if (!(profile && ['priest', 'amin'].includes(profile.role))) {
                         setError('كتابة درجة أعمال السنة من صلاحية الأب الكاهن أو أمين الخدمة.');
                         return;
                       }

@@ -34,7 +34,7 @@ export default function ApprovalCenter() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
-  const isPriest = profile?.role === 'priest' || profile?.role === 'developer';
+  const isPriest = profile?.role === 'priest';
 
   /**
    * الموقف الروحي للترم اللي بيتعتمد (§8.4): الاعتماد هنا معناه النتائج

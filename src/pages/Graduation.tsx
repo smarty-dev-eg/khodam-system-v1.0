@@ -22,7 +22,7 @@ import type { Role, Student } from '../lib/types';
  * وقرار إتمام الدراسة بيد الأب الكاهن. ملف الخريج بيفضل في الأرشيف.
  */
 
-const CAN_GRADUATE: Role[] = ['priest', 'developer'];
+const CAN_GRADUATE: Role[] = ['priest'];
 
 export default function Graduation() {
   const { profile } = useAuth();

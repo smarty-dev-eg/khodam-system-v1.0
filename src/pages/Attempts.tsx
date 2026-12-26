@@ -46,7 +46,7 @@ export default function Attempts() {
   const [bookId, setBookId] = useState('');
   const [status, setStatus] = useState<'repeating' | 'active'>('repeating');
 
-  const canWrite = profile ? ['amin', 'priest', 'developer'].includes(profile.role) : false;
+  const canWrite = profile ? ['amin', 'priest'].includes(profile.role) : false;
 
   const load = async () => {
     setLoading(true);

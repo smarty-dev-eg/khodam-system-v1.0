@@ -44,7 +44,7 @@ export default function ExamSchedule() {
 
   const exam = resolveExamSettings(settings);
   const isStudent = profile?.role === 'student';
-  const canBuild = profile?.role === 'amin' || profile?.role === 'developer';
+  const canBuild = profile?.role === 'amin';
   const canApprove = profile?.role === 'priest';
 
   useEffect(() => {

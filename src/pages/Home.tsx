@@ -127,19 +127,19 @@ export default function Home() {
       listSessions(),
       listAllAttempts().catch(() => []),
       listPendingRequests().catch(() => []),
-      profile.role === 'priest' || profile.role === 'developer' || profile.role === 'amin'
+      profile.role === 'priest' || profile.role === 'amin'
         ? listPendingDrafts().catch(() => [])
         : Promise.resolve([]),
       listSubmittedNotes().catch(() => []),
       listCorrections().catch(() => []),
-      ['priest', 'developer', 'amin'].includes(profile.role)
+      ['priest', 'amin'].includes(profile.role)
         ? listPendingResultDrafts().catch(() => [])
         : Promise.resolve([]),
       listDuties().catch(() => []),
-      ['priest', 'developer', 'amin'].includes(profile.role)
+      ['priest', 'amin'].includes(profile.role)
         ? listServants().catch(() => [])
         : Promise.resolve([]),
-      ['priest', 'developer', 'amin'].includes(profile.role)
+      ['priest', 'amin'].includes(profile.role)
         ? listApplications().catch(() => [])
         : Promise.resolve([]),
     ])

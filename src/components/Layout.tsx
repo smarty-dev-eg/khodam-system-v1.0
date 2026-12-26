@@ -100,22 +100,22 @@ export default function Layout() {
       : [{ to: '/app/schedule', label: 'جدول امتحاناتي', icon: 'calendar' as const }]),
     { to: '/app/corrections', label: 'مركز الطلبات', icon: 'inbox' as const },
     { to: '/app/notifications', label: 'الإشعارات', icon: 'bell' as const },
-    ...(['amin', 'priest', 'developer'].includes(profile.role)
+    ...(['amin', 'priest'].includes(profile.role)
       ? [{ to: '/app/duties', label: 'التكليفات والتفويضات', icon: 'users' as const }]
       : []),
     ...(['amin', 'priest', 'developer'].includes(profile.role)
       ? [{ to: '/app/import', label: 'استيراد البيانات', icon: 'folder' as const }]
       : []),
-    ...(['amin', 'priest', 'developer'].includes(profile.role)
+    ...(['amin', 'priest'].includes(profile.role)
       ? [{ to: '/app/approvals', label: 'مركز الاعتماد', icon: 'target' as const }]
       : []),
     ...(profile.role !== 'student'
       ? [{ to: '/app/reports', label: 'التقارير', icon: 'chart' as const }]
       : []),
-    ...(['amin', 'priest', 'developer'].includes(profile.role)
+    ...(['amin', 'priest'].includes(profile.role)
       ? [{ to: '/app/attempts', label: 'المحاولات', icon: 'layers' as const }]
       : []),
-    ...(['amin', 'priest', 'developer'].includes(profile.role)
+    ...(['amin', 'priest'].includes(profile.role)
       ? [{ to: '/app/graduation', label: 'التخرج', icon: 'cap' as const }]
       : []),
     ...(['amin', 'assistant', 'priest', 'developer'].includes(profile.role)

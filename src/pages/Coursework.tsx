@@ -37,7 +37,7 @@ export default function Coursework() {
 
   const isStudent = profile?.role === 'student';
   const canWrite = profile
-    ? ['servant', 'amin', 'assistant', 'priest', 'developer'].includes(profile.role)
+    ? ['servant', 'amin', 'assistant', 'priest'].includes(profile.role)
     : false;
 
   useEffect(() => {

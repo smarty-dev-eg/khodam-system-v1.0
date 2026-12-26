@@ -22,7 +22,7 @@ import type { Role, Student, Term } from '../lib/types';
  * بتتسجل في مستند مستقل مربوط بالمحاولة، والأصل بيفضل زي ما هو.
  */
 
-const CAN_WRITE: Role[] = ['amin', 'priest', 'developer'];
+const CAN_WRITE: Role[] = ['amin', 'priest'];
 
 export default function MakeupExams() {
   const { profile } = useAuth();

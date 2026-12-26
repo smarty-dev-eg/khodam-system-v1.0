@@ -214,7 +214,7 @@ export async function writeCourseworkMark(
     { merge: true },
   );
   // سجل التعديلات بيتكتب من الأب/مسؤول النظام بس (القواعد بتمنع غيرهم)
-  if (actor.role === 'priest' || actor.role === 'developer') {
+  if (actor.role === 'priest') {
     await addDoc(collection(db, 'auditLog'), {
       action: 'courseworkMark.write',
       target: `workScores/${id}`,

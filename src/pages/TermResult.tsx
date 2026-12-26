@@ -126,7 +126,7 @@ export default function TermResult() {
     }).sort((a, b) => a.student.name.localeCompare(b.student.name, 'ar'));
   }, [settings, students, attendance, sessionsPlanned, coursework, examResults, exam, batchId, isStudent, profile?.linkedId]);
 
-  const canSubmit = profile?.role === 'amin' || profile?.role === 'developer';
+  const canSubmit = profile?.role === 'amin';
   const canApprove = profile?.role === 'priest';
   const termNameOf = (id: string) => terms.find((t) => t.id === id)?.name ?? id;
   const batchNameOf = (id: string) => batches.find((b) => b.id === id)?.name ?? id;

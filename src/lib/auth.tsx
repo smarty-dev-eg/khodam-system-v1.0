@@ -117,22 +117,22 @@ export function useAuth(): AuthState {
 
 /** صلاحيات مبسطة على مستوى الواجهة — الحماية الحقيقية في firestore.rules. */
 export const can = {
-  manageStudents: (r?: Role) => r === 'amin' || r === 'assistant' || r === 'priest' || r === 'developer',
+  manageStudents: (r?: Role) => r === 'amin' || r === 'assistant' || r === 'priest',
   manageAccounts: (r?: Role) => r === 'amin' || r === 'priest' || r === 'developer',
-  recordAttendance: (r?: Role) => r === 'servant' || r === 'amin' || r === 'assistant' || r === 'developer',
-  reviewNotes: (r?: Role) => r === 'servant' || r === 'amin' || r === 'assistant' || r === 'developer',
+  recordAttendance: (r?: Role) => r === 'servant' || r === 'amin' || r === 'assistant',
+  reviewNotes: (r?: Role) => r === 'servant' || r === 'amin' || r === 'assistant',
   writeNote: (r?: Role) => r === 'student',
   /** أعمال السنة: أمين الخدمة والأب الكاهن والمساعد بيقروا، والكتابة نفسها محكومة بقواعد Firestore. */
   recordCoursework: (r?: Role) =>
-    r === 'servant' || r === 'amin' || r === 'assistant' || r === 'priest' || r === 'developer',
+    r === 'servant' || r === 'amin' || r === 'assistant' || r === 'priest',
   /** درجات الامتحانات: الكتابة للخادم والأمين والمساعد ومسؤول النظام، والأب الكاهن للقراءة. */
   recordExams: (r?: Role) =>
-    r === 'servant' || r === 'amin' || r === 'assistant' || r === 'developer',
+    r === 'servant' || r === 'amin' || r === 'assistant',
   /** النتيجة والأهلية: قراءة للكل، والدارس يشوف نتيجته هو. */
   viewResults: (r?: Role) =>
     r === 'servant' || r === 'amin' || r === 'assistant' || r === 'priest' || r === 'developer' || r === 'student',
   editSettings: (r?: Role) => r === 'priest' || r === 'developer',
   /** مراجعة طلبات الالتحاق: أمين الخدمة والمساعد والأب الكاهن ومسؤول النظام. */
   reviewApplications: (r?: Role) =>
-    r === 'amin' || r === 'assistant' || r === 'priest' || r === 'developer',
+    r === 'amin' || r === 'assistant' || r === 'priest',
 };

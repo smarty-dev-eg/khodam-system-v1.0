@@ -1400,6 +1400,17 @@ async function main() {
 
   // ---------- ١٤) الاعتماد ----------
   await step(14, 'اعتماد النتائج (أب) → المحاولات بقت خلصت', async () => {
+    // §18.6: مسؤول النظام ممنوع يعتمد نتائج — الاعتماد للأب الكاهن بس.
+    await signIn('developer');
+    let devDenied = false;
+    try {
+      const drafts = (await listResultCyclesForTerm('2026-T1')).filter((c) => c.status === 'draft');
+      await approveResults(drafts[0], { uid: uids.developer, name: 'مسؤول النظام' });
+    } catch {
+      devDenied = true;
+    }
+    assert(devDenied, 'مسؤول النظام قدر يعتمد النتائج');
+
     await signIn('priest');
     const cycles = await listResultCyclesForTerm('2026-T1');
     const draft = cycles.find((c) => c.id === cycleId)!;
@@ -1409,7 +1420,7 @@ async function main() {
     const attempts = await listAttemptsForStudent(created[0].id);
     const open = attempts.filter((a) => a.status === 'active' || a.status === 'repeating');
     assert(open.length === 0, `لسه ${open.length} محاولة مفتوحة`);
-    return `النسخة ${after.version} معتمدة · محاولات ${created[0].name}: ${attempts.map((a) => a.status).join(',')}`;
+    return `مسؤول النظام ممنوع من الاعتماد · النسخة ${after.version} معتمدة · محاولات ${created[0].name}: ${attempts.map((a) => a.status).join(',')}`;
   });
 
   // ---------- ١٥) أرقام التقارير ----------
