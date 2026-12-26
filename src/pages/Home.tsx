@@ -9,6 +9,10 @@ import { listPendingResultDrafts } from '../lib/resultCycle';
 import { listSubmittedNotes } from '../lib/data';
 import { listCorrections } from '../lib/correctionRequests';
 import { listDuties } from '../lib/duties';
+import { computeCoursework, listCourseworkForStudent } from '../lib/coursework';
+import { listExamResultsForStudent, resolveExamSettings } from '../lib/exams';
+import { evaluateTerm } from '../lib/eligibility';
+import { listTerms } from '../lib/data';
 import { dashboardNumbers } from '../lib/dashboard';
 import { listPendingRequests } from '../lib/markRequests';
 import { listAllAttempts } from '../lib/attempts';
@@ -45,6 +49,59 @@ export default function Home() {
   const [pendingResults, setPendingResults] = useState(0);
   const [myDuties, setMyDuties] = useState(0);
   const [servantsCount, setServantsCount] = useState(0);
+  // أرقام لوحة الدارس (§17.1): حضور، أعمال سنة، أهلية، طلبات مفتوحة
+  const [sNums, setSNums] = useState<{
+    att: number | null;
+    work: number | null;
+    eligible: boolean | null;
+    open: number;
+  }>({ att: null, work: null, eligible: null, open: 0 });
+
+  useEffect(() => {
+    if (profile?.role !== 'student' || !profile.linkedId || !settings) return;
+    const sid = profile.linkedId;
+    let alive = true;
+    Promise.all([
+      listAllAttendance().catch(() => []),
+      listSessions().catch(() => []),
+      listTerms().catch(() => []),
+      listCorrections().catch(() => []),
+      getStudent(sid),
+    ])
+      .then(async ([att, sessions, terms, corr, st]) => {
+        if (!alive || !st) return;
+        const termId = terms[0]?.id ?? '';
+        const [work, exams] = termId
+          ? await Promise.all([
+              listCourseworkForStudent(sid, termId).catch(() => []),
+              listExamResultsForStudent(sid, termId).catch(() => []),
+            ])
+          : [[], []];
+        const state = evaluateTerm({
+          settings,
+          students: [st],
+          attendance: att as never,
+          sessionsPlanned: sessions.length,
+          coursework: work,
+          examResults: exams,
+          exam: resolveExamSettings(settings),
+        })[0];
+        const workResult = computeCoursework(settings, work);
+        if (!alive) return;
+        setSNums({
+          att: state ? Math.round(state.attendancePercent * 10) / 10 : null,
+          work: workResult.entered ? Math.round(workResult.final * 10) / 10 : null,
+          eligible: state ? state.eligible : null,
+          open: (corr as { requestedBy?: string; state?: string }[]).filter(
+            (c) => c.requestedBy === profile.uid && c.state !== 'closed',
+          ).length,
+        });
+      })
+      .catch(() => undefined);
+    return () => {
+      alive = false;
+    };
+  }, [profile, settings]);
 
   useEffect(() => {
     if (profile?.role !== 'student' || !profile.linkedId) return;
@@ -185,6 +242,24 @@ export default function Home() {
             <div className="stat">
               <div className="n phrase">{settings ? `${settings.notes.minBiblePrayerDays} يوم` : '…'}</div>
               <div className="l">الحد الأدنى للنوتة في الشهر</div>
+            </div>
+            <div className="stat">
+              <div className="n phrase">{sNums.att === null ? '…' : `${sNums.att}٪`}</div>
+              <div className="l">نسبة الحضور</div>
+            </div>
+            <div className="stat">
+              <div className="n phrase">{sNums.work === null ? '—' : `${sNums.work}٪`}</div>
+              <div className="l">أعمال السنة</div>
+            </div>
+            <div className="stat">
+              <div className="n phrase">
+                {sNums.eligible === null ? '…' : sNums.eligible ? 'مؤهل' : 'غير مؤهل'}
+              </div>
+              <div className="l">أهلية الامتحان</div>
+            </div>
+            <div className="stat">
+              <div className="n">{sNums.open}</div>
+              <div className="l">طلباتي المفتوحة</div>
             </div>
           </div>
 
