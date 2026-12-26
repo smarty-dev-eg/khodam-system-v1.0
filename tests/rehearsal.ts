@@ -19,6 +19,7 @@ import {
   updateStudent,
   saveNote,
   getStudent,
+  listSubmittedNotes,
 } from '../src/lib/data';
 import { loadSettings, type Settings } from '../src/lib/settings';
 import { BASE_BOOKS, BASE_SETTINGS } from '../src/lib/setupData';
@@ -41,6 +42,7 @@ import { createCorrection, decideCorrection, executeCorrection, listCorrections 
 import { writeCourseworkMark } from '../src/lib/coursework';
 import { activeDelegationFor, createDelegation, createDuty, listDuties, revokeDelegation } from '../src/lib/duties';
 import { commitStudentImport, listImportRuns, previewStudents } from '../src/lib/imports';
+import { dashboardNumbers } from '../src/lib/dashboard';
 import { listMyNotifications, markAllRead, notifyUser } from '../src/lib/notifications';
 import { setViewer } from '../src/lib/scope';
 
@@ -561,6 +563,55 @@ async function main() {
     const after = await listMyNotifications(uids.servant, 'servant');
     assert(after.every((n) => n.read), 'فيه تنبيه لسه غير مقروء');
     return `${after.length} إشعار · كله بقى مقروء`;
+  });
+
+  // ---------- ١٠.٩٩) أرقام لوحة المتابعة ----------
+  await step(10.99, 'لوحة المتابعة: الأرقام بتتغير مع بيانات معروفة', async () => {
+    await signIn('amin');
+    const snapshot = async () =>
+      dashboardNumbers({
+        role: 'amin',
+        uid: uids.amin,
+        students: await listStudents(),
+        atRisk: 0,
+        notes: await listSubmittedNotes(),
+        corrections: await listCorrections(),
+        resultDrafts: [],
+        duties: await listDuties(),
+        servants: [],
+      });
+    const before = await snapshot();
+    await createCorrection(
+      {
+        type: 'personalData',
+        studentId: created[1].id,
+        studentName: created[1].name,
+        target: 'بيانات شخصية — التليفون',
+        currentValue: '0100',
+        requestedValue: '0101',
+        reason: 'الرقم القديم اتغير',
+        evidence: '',
+      },
+      { uid: uids.amin, name: 'مينا فايز', role: 'amin' as never },
+    );
+    await createDuty(
+      {
+        personUid: uids.amin,
+        personName: 'مينا فايز',
+        typeKey: 'reportsOfficer',
+        scopeKind: 'batch',
+        scopeLabel: 'الدفعة الحالية',
+        actions: ['view'],
+        startDate: '2026-12-01',
+        endDate: '2027-03-01',
+      },
+      { uid: uids.amin, name: 'مينا فايز' },
+    );
+    const after = await snapshot();
+    assert(after.openCorrections === before.openCorrections + 1, `الطلبات المفتوحة ${before.openCorrections} → ${after.openCorrections}`);
+    assert(after.myDuties === before.myDuties + 1, `تكليفاتي ${before.myDuties} → ${after.myDuties}`);
+    assert(after.students === before.students, 'عدد الدارسين اتغير من غير سبب');
+    return `الطلبات المفتوحة ${before.openCorrections}→${after.openCorrections} · تكليفاتي ${before.myDuties}→${after.myDuties} · الدارسين ${after.students} ثابت`;
   });
 
   // ---------- ١١) جدول الامتحانات ودرجة ----------

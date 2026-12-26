@@ -8,7 +8,8 @@ import { listPendingDrafts } from '../lib/examSchedule';
 import { listPendingResultDrafts } from '../lib/resultCycle';
 import { listSubmittedNotes } from '../lib/data';
 import { listCorrections } from '../lib/correctionRequests';
-import { dutyState, listDuties } from '../lib/duties';
+import { listDuties } from '../lib/duties';
+import { dashboardNumbers } from '../lib/dashboard';
 import { listPendingRequests } from '../lib/markRequests';
 import { listAllAttempts } from '../lib/attempts';
 import { useSettings } from '../lib/settings';
@@ -102,24 +103,22 @@ export default function Home() {
         setPendingDrafts(drafts.length);
         const withAttempt = new Set(attempts.map((a) => a.studentId));
         setStudentsWithoutAttempt(mine.filter((s) => !withAttempt.has(s.id)).length);
-        const myIds = new Set(mine.map((s) => s.id));
-        setNotesToReview(
-          (submittedNotes as { studentId?: string }[]).filter((n) =>
-            profile.role === 'servant' ? myIds.has(String(n.studentId)) : true,
-          ).length,
-        );
-        setOpenCorrections(
-          (corrections as { state?: string; assigneeUid?: string }[]).filter(
-            (c) => c.state !== 'closed' && (profile.role === 'servant' ? c.assigneeUid === profile.uid : true),
-          ).length,
-        );
-        setPendingResults((resultDrafts as unknown[]).length);
-        setMyDuties(
-          (duties as { personUid?: string; state?: string; endDate?: string }[]).filter(
-            (d) => d.personUid === profile.uid && dutyState(d as never) === 'active',
-          ).length,
-        );
-        setServantsCount((servants as unknown[]).length);
+        const nums = dashboardNumbers({
+          role: profile.role,
+          uid: profile.uid,
+          students: mine,
+          atRisk: standingsFor(mine, att as never, settings, sessions.length).filter((x) => x.status !== 'ok').length,
+          notes: submittedNotes as { studentId?: string }[],
+          corrections: corrections as { state?: string; assigneeUid?: string }[],
+          resultDrafts,
+          duties: duties as never,
+          servants,
+        });
+        setNotesToReview(nums.notesToReview);
+        setOpenCorrections(nums.openCorrections);
+        setPendingResults(nums.pendingResults);
+        setMyDuties(nums.myDuties);
+        setServantsCount(nums.servants);
       })
       .catch(() => undefined)
       .finally(() => alive && setDashLoading(false));
@@ -251,7 +250,7 @@ export default function Home() {
 
       {!isStudent && (
         <>
-          <div className="stats-grid">
+          <div className="stats-grid stats-grid-4">
             <div className="stat-card">
               <div className="num">{dashLoading ? '…' : students.length}</div>
               <div className="lbl">{profile.role === 'servant' ? 'دارسي' : 'الدارسين'}</div>
