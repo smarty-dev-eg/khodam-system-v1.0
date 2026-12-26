@@ -1286,3 +1286,11 @@ table thead th:last-child { border-start-end-radius: 10px; border-end-end-radius
 @media (max-width: 768px) {
   .tabs.nested-tabs:not(.reports-tabs) { flex-wrap: wrap !important; overflow-x: visible !important; }
 }
+
+/* اختيار الدفعة الحالية في شاشة الدفعات، وسطر اختيار (checkbox) جوه شريط الفلتر */
+.row-selected { background: rgba(201, 162, 39, 0.10); }
+.check-line {
+  display: inline-flex; align-items: center; gap: 6px;
+  font-size: 0.85rem; color: var(--gray-700); white-space: nowrap;
+}
+.check-line input { width: 16px; height: 16px; accent-color: var(--gold); }
