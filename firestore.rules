@@ -249,7 +249,9 @@ service cloud.firestore {
 
     // ---------------- الحضور ----------------
     match /sessions/{id} {
-      allow read: if isServant();
+      // الدارس محتاج يقرا حصص الدفعة عشان نسبة حضوره تتحسب صح في شاشته (§17.1).
+      // مستند الحصة مافيهوش بيانات شخصية: دفعة وتاريخ ومحاضرات.
+      allow read: if isServant() || isRole('student');
       allow create, update: if isServant();
       allow delete: if isRole('developer');
     }

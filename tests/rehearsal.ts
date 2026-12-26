@@ -4,7 +4,7 @@
  * كل خطوة بتطبع نجحت/فشلت وسبب الفشل، والتمرين بيكمّل لباقي الخطوات.
  */
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { collection, deleteDoc, doc, getDoc, getDocs, setDoc } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
 import { auth, db } from '../src/lib/firebase';
 import {
   createStudent,
@@ -33,6 +33,9 @@ import {
 } from '../src/lib/archive';
 import { countBy, servantNames } from '../src/lib/reports';
 import { bookOptionsFor, listBooks } from '../src/lib/examSchedule';
+import { listNotesForStudent } from '../src/lib/data';
+import { listCourseworkForStudent } from '../src/lib/coursework';
+import { listExamResultsForStudent } from '../src/lib/exams';
 import { BASE_BOOKS, BASE_SETTINGS } from '../src/lib/setupData';
 import { saveCourseworkScore } from '../src/lib/coursework';
 import { maybeRaiseAbsenceAlert, standingFor } from '../src/lib/absence';
@@ -916,6 +919,104 @@ async function main() {
     const after = await listBooks();
     assert(!after.some((b) => b.title === 'كتاب التمرين'), 'كتاب التمرين فضل بعد التنظيف');
     return `الكتب من Firestore (${after.length}) · كتاب جديد ظهر فورًا · كتاب الدارس الغريب فضل في الاختيارات · الخادم بيقرا والكتابة ممنوعة عليه`;
+  });
+
+  await step(12.97, 'حساب دارس: يقرا بتاعه بس، وممنوع يقرا غيره أو يكتب درجته', async () => {
+    const mine = created[0];
+    const other = created[1];
+    await signInWithEmailAndPassword(auth, 'test1@rehearsal.test', PASS);
+    const uid = auth.currentUser?.uid ?? '';
+    assert(uid, 'الدخول بحساب الدارس فشل');
+    const meSnap = await getDoc(doc(db, 'users', uid));
+    assert(meSnap.exists() && meSnap.data()?.role === 'student', 'مستند المستخدم مش دور دارس');
+    assert(meSnap.data()?.linkedId === mine.id, 'المستخدم مش مربوط بملف الدارس الصح');
+    setViewer({ uid, email: 'test1@rehearsal.test', name: mine.name, role: 'student', status: 'active', linkedId: mine.id } as never);
+
+    const attempt = async <T,>(label: string, fn: () => Promise<T>): Promise<T> => {
+      try {
+        return await fn();
+      } catch (e) {
+        const m = (e as Error)?.message || (e as { code?: string })?.code || String(e);
+        throw new Error(`${label}: ${m || 'خطأ بدون رسالة'}`);
+      }
+    };
+    const notes = await attempt('نوتة الدارس', () => listNotesForStudent(mine.id));
+    const att = await attempt('حضور الدارس', () => listAllAttendance());
+    const marks = await attempt('درجات الدارس', () => listExamResultsForTerm('2026-T1'));
+    const work = await attempt('أعمال سنة الدارس', () => listCourseworkForTerm('2026-T1'));
+    assert(notes.every((n) => n.studentId === mine.id), 'نوتة حد تاني ظهرت للدارس');
+    assert(att.every((r) => r.studentId === mine.id), 'حضور حد تاني ظهر للدارس');
+    assert(marks.every((r) => r.studentId === mine.id), 'درجات حد تاني ظهرت للدارس');
+    assert(work.every((r) => r.studentId === mine.id), 'أعمال سنة حد تاني ظهرت للدارس');
+    assert(att.length > 0, 'الدارس مش شايف حضوره أصلًا');
+
+    const [sessions, terms, corrections, student] = await Promise.all([
+      attempt('حصص', () => listSessions()),
+      attempt('ترمات', () => listTerms()),
+      listCorrections().catch(() => []),
+      attempt('ملف الدارس', () => getStudent(mine.id)),
+    ]);
+    assert(Boolean(student) && student!.id === mine.id, 'شاشة الدارس مش قادرة تقرا ملفه');
+    assert(Array.isArray(sessions) && sessions.length > 0, 'الدارس مش شايف حصص الدفعة — نسبة حضوره هتتحسب غلط');
+    assert(Array.isArray(terms) && Array.isArray(corrections), 'استعلامات شاشة الدارس رجّعت غلط');
+    const ownWork = await listCourseworkForStudent(mine.id, terms[0]?.id ?? '2026-T1');
+    const ownExams = await listExamResultsForStudent(mine.id, terms[0]?.id ?? '2026-T1');
+    assert(Array.isArray(ownWork) && Array.isArray(ownExams), 'درجات الدارس مش مقروءة');
+    // ملف دارس تاني: ممنوع (ملفه هو مفتوح فوق في getStudent)
+    let readOtherFile = false;
+    try {
+      const snap = await getDoc(doc(db, 'students', other.id));
+      readOtherFile = snap.exists();
+    } catch {
+      readOtherFile = false;
+    }
+    assert(!readOtherFile, 'الدارس قدر يفتح ملف دارس تاني');
+
+    const books = await attempt('الكتب', () => listBooks());
+    assert(books.length > 0, 'الدارس مش قادر يقرا الكتب');
+
+    let readOtherMarks = false;
+    try {
+      await getDocs(query(collection(db, 'examResults'), where('studentId', '==', other.id)));
+    } catch {
+      readOtherMarks = true;
+    }
+    assert(readOtherMarks, 'الدارس قدر يقرا درجات دارس تاني');
+    let readOtherNote = false;
+    try {
+      const snap = await getDoc(doc(db, 'spiritualNotes', `${other.id}_2026-12-19`));
+      readOtherNote = snap.exists();
+    } catch {
+      readOtherNote = false;
+    }
+    assert(!readOtherNote, 'الدارس قدر يقرا نوتة دارس تاني');
+
+    let wroteMark = false;
+    try {
+      await setDoc(doc(db, 'examResults', `${mine.id}_2026-T1_exam`), {
+        studentId: mine.id,
+        termId: '2026-T1',
+        obtained: 100,
+      });
+    } catch {
+      wroteMark = true;
+    }
+    assert(wroteMark, 'الدارس قدر يكتب درجة امتحان');
+    let wroteOtherNote = false;
+    try {
+      await setDoc(doc(db, 'spiritualNotes', `${other.id}_2026-12-26`), {
+        studentId: other.id,
+        date: '2026-12-26',
+        items: {},
+        status: 'submitted',
+        dayTs: new Date(),
+      });
+    } catch {
+      wroteOtherNote = true;
+    }
+    assert(wroteOtherNote, 'الدارس قدر يكتب نوتة دارس تاني');
+
+    return `الدخول بدارس ${mine.code} · نوتة ${notes.length} وحضور ${att.length} ودرجات ${marks.length} (كلها له هو) · حصص ${sessions.length} · الكتب ${books.length} · ملف ودرجات ونوتة غيره مرفوضة · كتابة درجته ونوتة غيره مرفوضة`;
   });
 
   // ---------- ١٣) إرسال النتائج ----------
