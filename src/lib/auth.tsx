@@ -7,6 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { setViewer } from './scope';
 import {
   browserLocalPersistence,
   onAuthStateChanged,
@@ -52,6 +53,11 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       batchId: data.batchId,
     };
   }, []);
+
+  // نطاق القراءة في القواعد بيتحدد من الملف الحالي (خادم/مساعد/دارس/قيادة)
+  useEffect(() => {
+    setViewer(profile);
+  }, [profile]);
 
   useEffect(() => {
     let alive = true;

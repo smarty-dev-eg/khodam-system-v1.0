@@ -1,5 +1,6 @@
-import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { collection, doc, getDocs, query, serverTimestamp, setDoc, where, type Query } from 'firebase/firestore';
 import { db } from './firebase';
+import { currentScope, scopeFields } from './scope';
 import type { Settings } from './settings';
 import { BOOK_SUBJECTS } from './setupData';
 import { resolveAttemptId } from './attempts';
@@ -82,8 +83,16 @@ export interface ExamResult {
 export const examResultId = (studentId: string, termId: string, subjectKey: string) =>
   `${studentId}_${termId}_${subjectKey}`;
 
+function scopedQuery(base: Query): Query {
+  const scope = currentScope();
+  if (!scope) return base;
+  return query(base, where(scope.field, scope.op, scope.value));
+}
+
 export async function listExamResultsForTerm(termId: string): Promise<ExamResult[]> {
-  const snap = await getDocs(query(collection(db, 'examResults'), where('termId', '==', termId)));
+  const snap = await getDocs(
+    scopedQuery(query(collection(db, 'examResults'), where('termId', '==', termId))),
+  );
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ExamResult, 'id'>) }));
 }
 
@@ -91,7 +100,9 @@ export async function listExamResultsForStudent(
   studentId: string,
   termId?: string,
 ): Promise<ExamResult[]> {
-  const snap = await getDocs(query(collection(db, 'examResults'), where('studentId', '==', studentId)));
+  const snap = await getDocs(
+    scopedQuery(query(collection(db, 'examResults'), where('studentId', '==', studentId))),
+  );
   const rows = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<ExamResult, 'id'>) }));
   return termId ? rows.filter((r) => r.termId === termId) : rows;
 }
@@ -108,6 +119,7 @@ export async function saveExamResult(
       termId: draft.termId,
       subjectKey: draft.subject.key,
       mark: draft.mark,
+      ...(await scopeFields(draft.studentId)),
       maxMark: draft.subject.maxScore,
       ...(attempt ? { attemptId: attempt } : {}),
       recordedBy: actor.uid,

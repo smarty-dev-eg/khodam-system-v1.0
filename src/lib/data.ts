@@ -12,10 +12,12 @@ import {
   updateDoc,
   where,
   writeBatch,
+  type Query,
 } from 'firebase/firestore';
 import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signOut } from 'firebase/auth';
 import { deleteApp, initializeApp } from 'firebase/app';
 import { db, firebaseConfig, usingEmulators } from './firebase';
+import { currentScope, resyncStudentRows, scopeFields } from './scope';
 import type { Batch, Role, Servant, Session, SpiritualNote, Student, Term } from './types';
 import { reserveStudentCode } from './codes';
 import type { Settings } from './settings';
@@ -62,8 +64,15 @@ export async function listServants(): Promise<{ uid: string; name: string; email
 }
 
 /** كل سجلات الحضور — بتتحسب منها نسبة الحضور في قوايم الدارسين. */
+/** استعلام على مجموعة مع فلتر النطاق (الخادم/المساعد/الدارس) — القواعد بتطلب الفلتر ده. */
+function scopedQuery(base: Query): Query {
+  const scope = currentScope();
+  if (!scope) return base;
+  return query(base, where(scope.field, scope.op, scope.value));
+}
+
 export async function listAllAttendance(): Promise<AttendanceRow[]> {
-  const snap = await getDocs(collection(db, 'attendance'));
+  const snap = await getDocs(scopedQuery(collection(db, 'attendance')));
   return snap.docs.map((d) => ({ ...(d.data() as Record<string, unknown>), id: d.id } as AttendanceRow));
 }
 
@@ -139,6 +148,10 @@ export async function updateStudent(
     updatedAt: serverTimestamp(),
     updatedBy: actorUid,
   });
+  // الإسناد أو الدفعة اتغيروا؟ صفوف الدارس بتشيل نسخة منهم للقواعد — تتحدّث معاهم
+  if (patch.servantIds !== undefined || patch.batchId !== undefined) {
+    await resyncStudentRows(id).catch(() => undefined);
+  }
 }
 
 export async function listSessions(offeringId?: string): Promise<Session[]> {
@@ -179,7 +192,9 @@ export interface AttendanceRow extends Record<string, unknown> {
 }
 
 export async function listAttendanceForSession(sessionId: string): Promise<AttendanceRow[]> {
-  const snap = await getDocs(query(collection(db, 'attendance'), where('sessionId', '==', sessionId)));
+  const snap = await getDocs(
+    scopedQuery(query(collection(db, 'attendance'), where('sessionId', '==', sessionId))),
+  );
   return snap.docs.map((d) => ({ ...(d.data() as Record<string, unknown>), id: d.id } as AttendanceRow));
 }
 
@@ -196,11 +211,18 @@ export interface AttendanceDraft {
 
 export async function saveAttendance(rows: AttendanceDraft[], actorUid: string): Promise<void> {
   const batch = writeBatch(db);
+  const scopes = new Map<string, { batchId?: string; servantIds: string[] }>();
   for (const row of rows) {
+    if (!scopes.has(row.studentId)) scopes.set(row.studentId, await scopeFields(row.studentId));
     const ref = doc(db, 'attendance', `${row.sessionId}_${row.studentId}`);
     batch.set(
       ref,
-      { ...row, recordedBy: actorUid, recordedAt: serverTimestamp() },
+      {
+        ...row,
+        ...scopes.get(row.studentId),
+        recordedBy: actorUid,
+        recordedAt: serverTimestamp(),
+      },
       { merge: true },
     );
   }
@@ -220,14 +242,14 @@ export async function getNote(studentId: string, date: string): Promise<Spiritua
 export async function saveNote(note: SpiritualNote, studentName: string): Promise<void> {
   await setDoc(
     doc(db, 'spiritualNotes', `${note.studentId}_${note.date}`),
-    { ...note, studentName, updatedAt: serverTimestamp() },
+    { ...note, ...(await scopeFields(note.studentId)), studentName, updatedAt: serverTimestamp() },
     { merge: true },
   );
 }
 
 export async function listNotesForStudent(studentId: string): Promise<SpiritualNote[]> {
   const snap = await getDocs(
-    query(collection(db, 'spiritualNotes'), where('studentId', '==', studentId)),
+    scopedQuery(query(collection(db, 'spiritualNotes'), where('studentId', '==', studentId))),
   );
   return snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as Omit<SpiritualNote, 'id'>) }))
@@ -236,7 +258,7 @@ export async function listNotesForStudent(studentId: string): Promise<SpiritualN
 
 export async function listSubmittedNotes(): Promise<SpiritualNote[]> {
   const snap = await getDocs(
-    query(collection(db, 'spiritualNotes'), where('status', '==', 'submitted')),
+    scopedQuery(query(collection(db, 'spiritualNotes'), where('status', '==', 'submitted'))),
   );
   return snap.docs
     .map((d) => ({ id: d.id, ...(d.data() as Omit<SpiritualNote, 'id'>) }))

@@ -16,6 +16,7 @@ import {
   listTerms,
   reviewNote,
   saveAttendance,
+  updateStudent,
   saveNote,
   getStudent,
 } from '../src/lib/data';
@@ -37,6 +38,7 @@ import { listAttemptsForStudent } from '../src/lib/attempts';
 import { convertApplication, submitApplication, trackApplication } from '../src/lib/applications';
 import { writeExamMark } from '../src/lib/markRequests';
 import { listMyNotifications } from '../src/lib/notifications';
+import { setViewer } from '../src/lib/scope';
 
 type Step = { n: number; name: string; ok: boolean; detail: string };
 const results: Step[] = [];
@@ -72,6 +74,7 @@ async function main() {
     await signOut(auth);
   }
   await signInWithEmailAndPassword(auth, USERS[0].email, PASS);
+  setViewer({ uid: uids.developer, email: USERS[0].email, name: USERS[0].name, role: 'developer' as never, status: 'active' });
   await setDoc(doc(db, 'users', uids.developer), {
     email: USERS[0].email, name: USERS[0].name, role: 'developer', status: 'active',
   });
@@ -97,6 +100,8 @@ async function main() {
   const signIn = async (role: keyof typeof uids) => {
     const u = USERS.find((x) => x.role === role)!;
     await signInWithEmailAndPassword(auth, u.email, PASS);
+    // نفس اللي شاشة الدخول بتعمله: نطاق القراءة بيتحدد من الملف الحالي
+    setViewer({ uid: uids[role], email: u.email, name: u.name, role: u.role as never, status: 'active' });
   };
 
   // ---------- ١) نسخة احتياطية (قراءة كل المجموعات) ----------
@@ -291,6 +296,14 @@ async function main() {
   // ---------- ٩) النوتة ----------
   await step(9, 'النوتة: تقديم الدارس + اعتماد الخادم + رفض تاريخ بعيد', async () => {
     await signInWithEmailAndPassword(auth, 'test1@rehearsal.test', PASS);
+    setViewer({
+      uid: auth.currentUser!.uid,
+      email: 'test1@rehearsal.test',
+      name: created[0].name,
+      role: 'student' as never,
+      status: 'active',
+      linkedId: created[0].id,
+    });
     const today = new Date();
     const date = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
     await saveNote(
@@ -355,6 +368,35 @@ async function main() {
     assert(own.length === s.work.components.length, `اتسجل ${own.length} مكوّن`);
     const weights = own.reduce((sum, r) => sum + r.weightPercent, 0);
     return `${own.length} مكوّن · مجموع الأوزان ${weights}٪ · البونص ${own.reduce((x, r) => x + (r.bonus ?? 0), 0)}`;
+  });
+
+  // ---------- ١٠.٥) عزل القراءة ----------
+  await step(10.5, 'عزل القراءة: الخادم يشوف صفوفه بس', async () => {
+    await signIn('servant');
+    const before = await listCourseworkForTerm('2026-T1');
+    const targetId = before[0]?.studentId;
+    assert(!!targetId, 'مفيش صفوف أعمال سنة للخادم أصلًا');
+    const mine = before.filter((r) => r.studentId === targetId).length;
+    const key = before.find((r) => r.studentId === targetId)!.componentKey;
+    await signIn('amin');
+    await updateStudent(targetId, { servantIds: [] }, uids.amin);
+    await signIn('servant');
+    const after = (await listCourseworkForTerm('2026-T1')).filter((r) => r.studentId === targetId).length;
+    let denied = false;
+    try {
+      await getDoc(doc(db, 'workScores', `${targetId}_2026-T1_${key}`));
+    } catch {
+      denied = true;
+    }
+    await signIn('amin');
+    await updateStudent(targetId, { servantIds: [uids.servant] }, uids.amin);
+    await signIn('servant');
+    const restored = (await listCourseworkForTerm('2026-T1')).filter((r) => r.studentId === targetId).length;
+    assert(mine > 0, 'الخادم ما كانش شايف صفوفه');
+    assert(after === 0, `الخادم لسه شايف ${after} صف بعد ما اتشال`);
+    assert(denied, 'الخادم قدر يقرا صف دارس مش مسؤول عنه');
+    assert(restored === mine, `الصفوف ما رجعتش (${restored} من ${mine})`);
+    return `قبل ${mine} · بعد الإزالة ${after} · القراءة المباشرة مرفوضة · بعد الرجوع ${restored}`;
   });
 
   // ---------- ١١) جدول الامتحانات ودرجة ----------

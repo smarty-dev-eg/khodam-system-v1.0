@@ -255,7 +255,8 @@ service cloud.firestore {
     }
 
     match /attendance/{recordId} {
-      allow read: if isServant() ||
+      allow read: if isLeadership() || isRole('assistant') ||
+        (isRole('servant') && request.auth.uid in resource.data.servantIds) ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
       allow create: if isLeadership() || servantAssigned(request.resource.data.studentId);
       // التعديل بعد ٤٨ ساعة من التسجيل للأمين بس، وكل تعديل بيتسجل في سجل الأحداث
@@ -263,12 +264,15 @@ service cloud.firestore {
         (servantAssigned(resource.data.studentId) &&
          request.time.toMillis() - resource.data.recordedAt.toMillis() < 172800000)) &&
         request.resource.data.studentId == resource.data.studentId;
+      allow update: if isLeadership() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['servantIds', 'batchId']);
       allow delete: if isRole('developer');
     }
 
     // ---------------- النوتة الروحية ----------------
     match /spiritualNotes/{noteId} {
-      allow read: if isServant() ||
+      allow read: if isLeadership() || isRole('assistant') ||
+        (isRole('servant') && request.auth.uid in resource.data.servantIds) ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
       allow create: if (isRole('student') && request.resource.data.studentId == profile().linkedId &&
           request.resource.data.dayTs <= request.time &&
@@ -281,6 +285,8 @@ service cloud.firestore {
           request.resource.data.dayTs <= request.time &&
           request.resource.data.dayTs >= request.time - duration.value(2, 'd'))
         || isLeadership() || servantAssigned(request.resource.data.studentId);
+      allow update: if isLeadership() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['servantIds', 'batchId']);
       allow delete: if isRole('developer');
     }
 
@@ -290,7 +296,8 @@ service cloud.firestore {
     // أو الخادم المسؤول عن الدارس ده بالتحديد — وممنوع أي حد تاني يكتب.
     // كل كتابة لازم تحمل الكاتب: recordedBy == uid صاحب الطلب.
     match /workScores/{id} {
-      allow read: if isServant() ||
+      allow read: if isLeadership() || isRole('assistant') ||
+        (isRole('servant') && request.auth.uid in resource.data.servantIds) ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
       allow create: if (isLeadership() || isRole('assistant') ||
         servantAssigned(request.resource.data.studentId)) &&
@@ -299,6 +306,8 @@ service cloud.firestore {
         servantAssigned(resource.data.studentId)) &&
         request.resource.data.studentId == resource.data.studentId &&
         request.resource.data.recordedBy == request.auth.uid;
+      allow update: if isLeadership() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['servantIds', 'batchId']);
       allow delete: if isRole('developer');
     }
 
@@ -382,7 +391,8 @@ service cloud.firestore {
     // والخادم المسؤول عن الدارس بيكتبوا، والدارس يقرا درجاته هو بس،
     // وكل كتابة لازم تحمل الكاتب في recordedBy.
     match /examResults/{id} {
-      allow read: if isServant() ||
+      allow read: if isLeadership() || isRole('assistant') ||
+        (isRole('servant') && request.auth.uid in resource.data.servantIds) ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
       // درجة الامتحان بيكتبها الأب الكاهن (ومسؤول النظام) بس.
       // أي حد تاني بيبعت طلب تعديل في examMarkRequests ومش بيقدر يكتب هنا.
@@ -391,6 +401,8 @@ service cloud.firestore {
       allow update: if (isRole('priest') || isRole('developer')) &&
         request.resource.data.studentId == resource.data.studentId &&
         request.resource.data.recordedBy == request.auth.uid;
+      allow update: if isLeadership() &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['servantIds', 'batchId']);
       allow delete: if isRole('developer');
     }
 

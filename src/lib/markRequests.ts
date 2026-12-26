@@ -1,5 +1,6 @@
 import { addDoc, collection, doc, getDocs, query, serverTimestamp, setDoc, updateDoc, where } from 'firebase/firestore';
 import { db } from './firebase';
+import { scopeFields } from './scope';
 import { examResultId, type ExamSubject } from './exams';
 import { notifyRole, notifyUser } from './notifications';
 
@@ -131,6 +132,7 @@ export async function writeExamMark(
       subjectKey: input.subjectKey,
       mark: input.mark,
       maxMark: input.maxScore,
+      ...(await scopeFields(input.studentId)),
       recordedBy: actor.uid,
       recordedByName: actor.name,
       recordedAt: serverTimestamp(),
@@ -176,6 +178,7 @@ export async function decideMarkRequest(
         subjectKey: req.subjectKey,
         mark: req.newMark,
         maxMark: subject.maxScore,
+        ...(await scopeFields(req.studentId)),
         recordedBy: actor.uid,
         recordedByName: actor.name,
         recordedAt: serverTimestamp(),

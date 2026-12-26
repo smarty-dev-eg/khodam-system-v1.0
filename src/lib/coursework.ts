@@ -1,5 +1,6 @@
-import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { collection, doc, getDocs, query, serverTimestamp, setDoc, where, type Query } from 'firebase/firestore';
 import { db } from './firebase';
+import { currentScope, scopeFields } from './scope';
 import { resolveAttemptId } from './attempts';
 import type { Settings, WorkComponent } from './settings';
 
@@ -35,9 +36,15 @@ export interface CourseworkScore {
 export const scoreId = (studentId: string, termId: string, componentKey: string) =>
   `${studentId}_${termId}_${componentKey}`;
 
+function scopedQuery(base: Query): Query {
+  const scope = currentScope();
+  if (!scope) return base;
+  return query(base, where(scope.field, scope.op, scope.value));
+}
+
 export async function listCourseworkForTerm(termId: string): Promise<CourseworkScore[]> {
   const snap = await getDocs(
-    query(collection(db, 'workScores'), where('termId', '==', termId)),
+    scopedQuery(query(collection(db, 'workScores'), where('termId', '==', termId))),
   );
   return snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CourseworkScore, 'id'>) }));
 }
@@ -47,7 +54,7 @@ export async function listCourseworkForStudent(
   termId?: string,
 ): Promise<CourseworkScore[]> {
   const snap = await getDocs(
-    query(collection(db, 'workScores'), where('studentId', '==', studentId)),
+    scopedQuery(query(collection(db, 'workScores'), where('studentId', '==', studentId))),
   );
   const rows = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<CourseworkScore, 'id'>) }));
   return termId ? rows.filter((r) => r.termId === termId) : rows;
@@ -79,6 +86,7 @@ export async function saveCourseworkScore(
       maxScore: draft.component.maxScore,
       weightPercent: draft.component.weightPercent,
       ...(attempt ? { attemptId: attempt } : {}),
+      ...(await scopeFields(draft.studentId)),
       bonus: draft.bonus,
       deduction: draft.deduction,
       recordedBy: actor.uid,
