@@ -35,6 +35,7 @@ export default function Home() {
   const { profile } = useAuth();
   const { settings } = useSettings();
   const service = useServiceInfo();
+  const [myNotes, setMyNotes] = useState<{ studentId: string; date: string }[]>([]);
   const [student, setStudent] = useState<Student | null>(null);
   const [noteDays, setNoteDays] = useState<number | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
@@ -87,6 +88,9 @@ export default function Home() {
           coursework: work,
           examResults: exams,
           exam: resolveExamSettings(settings),
+          notes: myNotes,
+          termStart: terms[0]?.startDate,
+          today: todayISO(),
         })[0];
         const workResult = computeCoursework(settings, work);
         if (!alive) return;
@@ -112,6 +116,7 @@ export default function Home() {
       .then((notes) => {
         const since = isoDaysAgo(30);
         setNoteDays(notes.filter((n) => n.date >= since && n.status !== 'draft').length);
+        setMyNotes(notes as unknown as { studentId: string; date: string }[]);
       })
       .catch(() => undefined);
   }, [profile]);

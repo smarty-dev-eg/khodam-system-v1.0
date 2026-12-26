@@ -2,7 +2,7 @@ import { summarizeAttendance } from './attendance';
 import { computeCoursework, type CourseworkScore } from './coursework';
 import { computeExamSummary, type ExamResult, type ExamSettings } from './exams';
 import type { Settings } from './settings';
-import type { AttendanceRecord, Student } from './types';
+import type { AttendanceRecord, SpiritualNote, Student } from './types';
 
 /**
  * النتيجة والأهلية: شاشة بتحسب ومش بتكتب.
@@ -34,6 +34,33 @@ export interface EvaluateInput {
   coursework: CourseworkScore[];
   examResults: ExamResult[];
   exam: ExamSettings;
+  /** نوتات الدارس — لو اتبعتت، قاعدة الحرمان من غير نوتة بتتطبق */
+  notes?: Pick<SpiritualNote, 'studentId' | 'date'>[];
+  /** بداية الترم (YYYY-MM-DD) — العدّ بيبدأ منها */
+  termStart?: string;
+  /** النهارده (YYYY-MM-DD) — الشهر الجاري مايتحسبش ناقص لأنه لسه ما خلصش */
+  today?: string;
+}
+
+/**
+ * شهور الترم اللي عدّت من غير نوتة خالص.
+ * الشهر الجاري مايتحسبش (لسه ما خلصش)، والشهور اللي قبل بداية الترم مايتحسبوش.
+ * القاعدة المتفرقة: أي شهر من غير نوتة بيتحسب، مش لازم يكونوا ورا بعض.
+ */
+export function missingNoteMonths(noteDates: string[], termStart: string, today: string): number {
+  const start = new Date(`${termStart.slice(0, 10)}T00:00:00`);
+  const now = new Date(`${today.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(now.getTime())) return 0;
+  const has = new Set(noteDates.map((d) => d.slice(0, 7)));
+  let count = 0;
+  const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+  const stop = new Date(now.getFullYear(), now.getMonth(), 1);
+  while (cursor < stop) {
+    const key = `${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`;
+    if (!has.has(key)) count += 1;
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+  return count;
 }
 
 export function evaluateTerm(input: EvaluateInput): StudentTermState[] {
@@ -57,6 +84,21 @@ export function evaluateTerm(input: EvaluateInput): StudentTermState[] {
     const examPercent = examSummary.entered > 0 ? examSummary.percent : null;
 
     const reasons: string[] = [];
+
+    // الحرمان من غير نوتة: القاعدة اللي مكتوبة في الشاشات بقت بتتحسب فعلًا،
+    // وعدد الشهور من الإعدادات مش من الكود.
+    if (input.notes && input.termStart && input.today) {
+      const missing = missingNoteMonths(
+        input.notes.filter((n) => n.studentId === student.id).map((n) => n.date),
+        input.termStart,
+        input.today,
+      );
+      const limit = settings.notes?.maxMissingNoteMonths ?? 0;
+      if (limit > 0 && missing >= limit) {
+        reasons.push(`من غير نوتة ${missing} شهور — حرمان من امتحان الترم`);
+      }
+    }
+
     if (records.length === 0) reasons.push('مفيش حضور مسجّل');
     else if (attendancePercent < attendanceFloor) reasons.push(`الحضور ${attendancePercent}٪ أقل من ${attendanceFloor}٪`);
 

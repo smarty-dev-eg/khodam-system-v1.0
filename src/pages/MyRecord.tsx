@@ -2,10 +2,11 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { useSettings } from '../lib/settings';
-import { getStudent, listAllAttendance, listSessions, listTerms } from '../lib/data';
+import { getStudent, listAllAttendance, listNotesForStudent, listSessions, listTerms } from '../lib/data';
 import { computeCoursework, listCourseworkForStudent, type CourseworkScore } from '../lib/coursework';
 import { computeExamSummary, listExamResultsForStudent, resolveExamSettings, type ExamResult } from '../lib/exams';
 import { evaluateTerm } from '../lib/eligibility';
+import { todayISO } from '../lib/dates';
 import { listBooks, listSchedulesForTerm, latestByStatus, sortDays, type ExamScheduleDoc } from '../lib/examSchedule';
 import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
 import Icon from '../components/Icon';
@@ -28,6 +29,7 @@ export default function MyRecord() {
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
   const [sessionsPlanned, setSessionsPlanned] = useState(0);
   const [schedule, setSchedule] = useState<ExamScheduleDoc | null>(null);
+  const [notes, setNotes] = useState<{ studentId: string; date: string }[]>([]);
   const [loading, setLoading] = useState(true);
 
   const exam = resolveExamSettings(settings);
@@ -42,6 +44,9 @@ export default function MyRecord() {
     listSessions().then((s) => setSessionsPlanned(s.length)).catch(() => undefined);
     listAllAttendance()
       .then((all) => setAttendance(all as unknown as AttendanceRecord[]))
+      .catch(() => undefined);
+    listNotesForStudent(profile.linkedId)
+      .then((n) => setNotes(n as unknown as { studentId: string; date: string }[]))
       .catch(() => undefined);
   }, [profile?.linkedId]);
 
@@ -85,8 +90,11 @@ export default function MyRecord() {
       coursework,
       examResults,
       exam,
+      notes,
+      termStart: terms.find((t) => t.id === termId)?.startDate,
+      today: todayISO(),
     })[0];
-  }, [settings, student, attendance, sessionsPlanned, coursework, examResults, exam]);
+  }, [settings, student, attendance, sessionsPlanned, coursework, examResults, exam, notes, terms, termId]);
 
   if (!profile?.linkedId) {
     return (

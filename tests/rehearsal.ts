@@ -68,7 +68,7 @@ import {
   nextVersion as nextResultVersion,
   submitResults,
 } from '../src/lib/resultCycle';
-import { evaluateTerm } from '../src/lib/eligibility';
+import { evaluateTerm, missingNoteMonths } from '../src/lib/eligibility';
 import { listCourseworkForTerm } from '../src/lib/coursework';
 import { listExamResultsForTerm, resolveExamSettings } from '../src/lib/exams';
 import { listAttemptsForStudent } from '../src/lib/attempts';
@@ -1197,6 +1197,42 @@ async function main() {
     const dutyBody = String(dutyNotes.docs[0].data().body ?? '');
     assert(dutyBody.includes('الدفعة الحالية'), 'التنبيه مش فيه نطاق التكليف');
     return `تنبيه نوتة للخادم (${noteNotes.size}) · تنبيه تكليف للمكلف (${dutyNotes.size})`;
+  });
+
+  await step(12.95, 'الحرمان من غير نوتة: القاعدة اللي مكتوبة في الشاشات بتتحسب فعلًا', async () => {
+    const noteDates = ['2026-09-10', '2026-09-20'];
+    assert(missingNoteMonths(noteDates, '2026-09-01', '2026-12-15') === 2, 'عدّ الشهور الناقصة غلط');
+    assert(missingNoteMonths(noteDates, '2026-09-01', '2026-11-02') === 1, 'الشهر الجاري اتحسب ناقص');
+    const limit = settings.notes.maxMissingNoteMonths || 3;
+    const later = new Date(2026, 8 + limit + 1, 15); // شهر النوتة + شهور الغياب
+    const iso = `${later.getFullYear()}-${String(later.getMonth() + 1).padStart(2, '0')}-15`;
+    const st = { id: 'n1', name: 'دارس', batchId: 'b1', status: 'active' } as never;
+    const [state] = evaluateTerm({
+      settings,
+      students: [st],
+      attendance: [],
+      sessionsPlanned: 0,
+      coursework: [],
+      examResults: [],
+      exam: resolveExamSettings(settings),
+      notes: [{ studentId: 'n1', date: '2026-09-10' }],
+      termStart: '2026-09-01',
+      today: iso,
+    });
+    assert(state.reasons.some((r) => r.includes('حرمان')), 'الحرمان من غير نوتة مش في أسباب عدم الأهلية');
+    const [early] = evaluateTerm({
+      settings,
+      students: [st],
+      attendance: [],
+      sessionsPlanned: 0,
+      coursework: [],
+      examResults: [],
+      exam: resolveExamSettings(settings),
+      notes: [{ studentId: 'n1', date: '2026-09-10' }],
+      termStart: '2026-09-01',
+      today: '2026-09-20',
+    });
+    assert(!early.reasons.some((r) => r.includes('حرمان')), 'الحرمان اتحسب بدري');
   });
 
   await step(12.96, 'التأجيل والانقطاع والعودة (§4.5): طلب → قرار → تغيّر الحالة، ومفيش حذف', async () => {

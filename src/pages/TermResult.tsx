@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { useSettings } from '../lib/settings';
-import { listAllAttendance, listBatches, listSessions, listStudents, listTerms } from '../lib/data';
+import { listAllAttendance, listAllNotes, listBatches, listSessions, listStudents, listTerms } from '../lib/data';
 import { listCourseworkForTerm } from '../lib/coursework';
 import { listExamResultsForTerm, resolveExamSettings, type ExamResult } from '../lib/exams';
 import { applyMakeupOverlay, listMakeupResults, makeupOverlay } from '../lib/makeupExams';
 import { evaluateTerm, type StudentTermState } from '../lib/eligibility';
+import { todayISO } from '../lib/dates';
 import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
 import type { CourseworkScore } from '../lib/coursework';
 import {
@@ -47,6 +48,7 @@ export default function TermResult() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [cycles, setCycles] = useState<ResultCycleDoc[]>([]);
+  const [notes, setNotes] = useState<{ studentId: string; date: string }[]>([]);
   const [busy, setBusy] = useState(false);
 
   const isStudent = profile?.role === 'student';
@@ -75,8 +77,9 @@ export default function TermResult() {
       listSessions(),
       loadAttemptIndex(termId).catch(() => new Map<string, string>()),
       listMakeupResults(undefined, termId).catch(() => []),
+      listAllNotes().catch(() => []),
     ])
-      .then(([all, att, work, exams, sessions, index, makeup]) => {
+      .then(([all, att, work, exams, sessions, index, makeup, allNotes]) => {
         setStudents(all);
         setAttendance(att as unknown as AttendanceRecord[]);
         setCoursework(keepLatestAttemptRows(work, termId, index as Map<string, string>));
@@ -91,6 +94,7 @@ export default function TermResult() {
           ) as ExamResult[],
         );
         setSessionsPlanned(sessions.length);
+        setNotes((allNotes as { studentId: string; date: string }[]) ?? []);
       })
       .catch((e: Error) => setError(e.message))
       .finally(() => setLoading(false));
@@ -123,8 +127,12 @@ export default function TermResult() {
       coursework,
       examResults,
       exam,
+      // قاعدة الحرمان من غير نوتة: الشهور من إعدادات الأب
+      notes,
+      termStart: terms.find((t) => t.id === termId)?.startDate,
+      today: todayISO(),
     }).sort((a, b) => a.student.name.localeCompare(b.student.name, 'ar'));
-  }, [settings, students, attendance, sessionsPlanned, coursework, examResults, exam, batchId, isStudent, profile?.linkedId]);
+  }, [settings, students, attendance, sessionsPlanned, coursework, examResults, exam, batchId, isStudent, profile?.linkedId, notes, terms, termId]);
 
   const canSubmit = profile?.role === 'amin';
   const canApprove = profile?.role === 'priest';
