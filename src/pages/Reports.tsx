@@ -33,6 +33,8 @@ import { listPendingDrafts } from '../lib/examSchedule';
 import { listPendingResultDrafts } from '../lib/resultCycle';
 import { listBooks, listSchedulesForTerm, type BookOption, type ExamScheduleDoc } from '../lib/examSchedule';
 import { listMakeupResults, listMakeupSittings, type MakeupResult, type MakeupSitting } from '../lib/makeupExams';
+import { listGraduations, type GraduationRecord } from '../lib/graduation';
+import { gradeFor, PENDING_GRADE_LABEL, DEFAULT_GRADE_SETTINGS } from '../lib/grades';
 import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
 import { computeCoursework, listCourseworkForTerm, type CourseworkScore } from '../lib/coursework';
 import { computeExamSummary, listExamResultsForTerm, resolveExamSettings, type ExamResult } from '../lib/exams';
@@ -51,7 +53,7 @@ export default function Reports() {
   const churchName = serviceInfo(settings).name;
 
   const [tab, setTab] = useState<
-    'term' | 'student' | 'students' | 'attendance' | 'notes' | 'exams' | 'staff' | 'admin' | 'archive'
+    'term' | 'student' | 'students' | 'attendance' | 'notes' | 'exams' | 'results' | 'staff' | 'admin' | 'archive'
   >('term');
   // تقرير الدارسين (§17.4): بيانات / حالات / دفعات / كتب / مجموعات
   const [studentView, setStudentView] = useState<'data' | 'status' | 'batches' | 'books' | 'groups'>('data');
@@ -84,12 +86,15 @@ export default function Reports() {
   const [pendingResults, setPendingResults] = useState(0);
   const [notes, setNotes] = useState<SpiritualNote[]>([]);
   const [examView, setExamView] = useState<'schedule' | 'marks' | 'makeup'>('schedule');
+  const [resultView, setResultView] = useState<'eligibility' | 'passFail' | 'grades' | 'graduation'>('eligibility');
+  const [graduations, setGraduations] = useState<GraduationRecord[]>([]);
   const [schedules, setSchedules] = useState<ExamScheduleDoc[]>([]);
   const [sittings, setSittings] = useState<MakeupSitting[]>([]);
   const [makeupRows, setMakeupRows] = useState<MakeupResult[]>([]);
   const [notesMonth, setNotesMonth] = useState('');
 
   const exam = resolveExamSettings(settings);
+  const gradeSettings = settings?.grades ?? DEFAULT_GRADE_SETTINGS;
   const isStudent = profile?.role === 'student';
 
   useEffect(() => {
@@ -130,6 +135,7 @@ export default function Reports() {
     listSchedulesForTerm(termId).then(setSchedules).catch(() => undefined);
     listMakeupSittings(termId).then(setSittings).catch(() => undefined);
     listMakeupResults(undefined, termId).then(setMakeupRows).catch(() => undefined);
+    listGraduations().then(setGraduations).catch(() => undefined);
   }, [termId]);
 
   useEffect(() => {
@@ -417,6 +423,9 @@ export default function Reports() {
           </button>
           <button className={tab === 'exams' ? 'active' : ''} onClick={() => setTab('exams')}>
             الامتحانات
+          </button>
+          <button className={tab === 'results' ? 'active' : ''} onClick={() => setTab('results')}>
+            النتائج
           </button>
           <button className={tab === 'staff' ? 'active' : ''} onClick={() => setTab('staff')}>
             الخدام والتكليفات
@@ -1078,6 +1087,158 @@ export default function Reports() {
                       </tr>
                     ))}
                     {!makeupRows.length && <tr><td colSpan={6}>مفيش امتحانات تخلفات مسجلة للترم ده.</td></tr>}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            <div className="print-sign">
+              <span>التاريخ: {new Date().toLocaleDateString('ar-EG')}</span>
+              <span>أعدّه: {profile?.name || profile?.email || '—'}</span>
+            </div>
+          </div>
+        </>
+      )}
+
+      {!loading && tab === 'results' && (
+        <>
+          <div className="tabs print-actions" style={{ marginBottom: 12 }}>
+            {([
+              ['eligibility', 'الأهلية'],
+              ['passFail', 'النجاح والرسوب'],
+              ['grades', 'التقديرات'],
+              ['graduation', 'التخرج'],
+            ] as const).map(([key, label]) => (
+              <button
+                key={key}
+                className={resultView === key ? 'active' : ''}
+                onClick={() => setResultView(key)}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="card print-area">
+            <div className="print-head">
+              <div className="print-church">{churchName}</div>
+              <div className="print-title">النتائج — {termName}</div>
+            </div>
+            <div className="card-title">
+              <Icon name="chart" />{' '}
+              {resultView === 'eligibility'
+                ? 'الأهلية'
+                : resultView === 'passFail'
+                  ? 'النجاح والرسوب'
+                  : resultView === 'grades'
+                    ? 'التقديرات'
+                    : 'التخرج'}
+            </div>
+            <div className="gold-line" />
+            <p className="card-note">
+              الأرقام محسوبة من نفس محرّك الأهلية والنتيجة اللي الشاشات بتستخدمه — مش مدخلة يدوي.
+            </p>
+
+            {resultView === 'eligibility' && (
+              <>
+                <div className="lines">
+                  <div className="line">
+                    <span>مؤهلين</span><b>{states.filter((x) => x.eligible).length}</b>
+                  </div>
+                  <div className="line">
+                    <span>غير مؤهلين</span><b>{states.filter((x) => !x.eligible).length}</b>
+                  </div>
+                </div>
+                <div className="table-wrap" style={{ marginTop: 12 }}>
+                  <table>
+                    <thead><tr><th>الدارس</th><th>الحضور</th><th>أعمال السنة</th><th>الأهلية</th><th>الأسباب</th></tr></thead>
+                    <tbody>
+                      {states.filter((x) => !x.eligible).map((x) => (
+                        <tr key={x.student.id}>
+                          <td data-label="الدارس">{x.student.name}</td>
+                          <td data-label="الحضور">{x.attendancePercent}٪</td>
+                          <td data-label="أعمال السنة">{x.courseworkTotal === null ? '—' : `${x.courseworkTotal}٪`}</td>
+                          <td data-label="الأهلية"><span className="badge badge-danger">غير مؤهل</span></td>
+                          <td data-label="الأسباب">{x.reasons.join(' · ') || '—'}</td>
+                        </tr>
+                      ))}
+                      {!states.filter((x) => !x.eligible).length && (
+                        <tr><td colSpan={5}>كل الدارسين مؤهلين.</td></tr>
+                      )}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+
+            {resultView === 'passFail' && (
+              <>
+                <div className="lines">
+                  <div className="line"><span>ناجحين</span><b>{states.filter((x) => x.result === 'pass').length}</b></div>
+                  <div className="line"><span>راسبين</span><b>{states.filter((x) => x.result === 'fail').length}</b></div>
+                  <div className="line"><span>لسه</span><b>{states.filter((x) => x.result === 'pending').length}</b></div>
+                </div>
+                <div className="table-wrap" style={{ marginTop: 12 }}>
+                  <table>
+                    <thead><tr><th>الدارس</th><th>الامتحان</th><th>النتيجة</th></tr></thead>
+                    <tbody>
+                      {states.map((x) => (
+                        <tr key={x.student.id}>
+                          <td data-label="الدارس">{x.student.name}</td>
+                          <td data-label="الامتحان">{x.examPercent === null ? '—' : `${x.examPercent}٪`}</td>
+                          <td data-label="النتيجة">
+                            <span
+                              className={`badge ${
+                                x.result === 'pass' ? 'badge-success' : x.result === 'fail' ? 'badge-danger' : 'badge-warning'
+                              }`}
+                            >
+                              {x.result === 'pass' ? 'ناجح' : x.result === 'fail' ? 'راسب' : 'لسه'}
+                            </span>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              </>
+            )}
+
+            {resultView === 'grades' && (
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>الدارس</th><th>نسبة الامتحان</th><th>التقدير</th></tr></thead>
+                  <tbody>
+                    {states.map((x) => {
+                      const band = gradeFor(x.examPercent, gradeSettings);
+                      return (
+                        <tr key={x.student.id}>
+                          <td data-label="الدارس">{x.student.name}</td>
+                          <td data-label="نسبة الامتحان">{x.examPercent === null ? '—' : `${x.examPercent}٪`}</td>
+                          <td data-label="التقدير">
+                            <span className="badge badge-info">{band ? band.label : PENDING_GRADE_LABEL}</span>
+                          </td>
+                        </tr>
+                      );
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            )}
+
+            {resultView === 'graduation' && (
+              <div className="table-wrap">
+                <table>
+                  <thead><tr><th>الدارس</th><th>الكود</th><th>الكتب</th><th>اعتمده</th></tr></thead>
+                  <tbody>
+                    {graduations.map((g) => (
+                      <tr key={g.id}>
+                        <td data-label="الدارس">{g.studentName}</td>
+                        <td data-label="الكود" className="cw-code">{g.studentCode}</td>
+                        <td data-label="الكتب">{g.booksPassed} من {g.booksRequired}</td>
+                        <td data-label="اعتمده">{g.approvedByName}</td>
+                      </tr>
+                    ))}
+                    {!graduations.length && <tr><td colSpan={4}>مفيش تخرج مسجل.</td></tr>}
                   </tbody>
                 </table>
               </div>
