@@ -1270,6 +1270,8 @@ async function main() {
       { id: 'f-ok', name: 'دارس تمام', batchId: 'b1', servantIds: ['u1'] },
       { id: 'f-abs', name: 'دارس غايب', batchId: 'b1', servantIds: ['u1'] },
       { id: 'f-note', name: 'دارس من غير نوتة', batchId: 'b1', servantIds: ['u1'] },
+      // دارس اتضاف النهارده (زي استيراد أول يوم) — لسه مفيش عنه حاجة، فمايتعلّمش «ناقص»
+      { id: 'f-new', name: 'دارس جديد', batchId: 'b1', servantIds: ['u1'], createdAt: '2026-12-20' },
     ] as never;
     const mk = (studentId: string, date: string, absent: boolean, units: number) => ({
       id: `${studentId}_${date}`,
@@ -1296,7 +1298,7 @@ async function main() {
     const input = {
       students,
       records,
-      sessionsPlanned: dates.length,
+      sessionDates: dates,
       settings: base,
       notes,
       monthStart: '2026-12-01',
@@ -1311,6 +1313,9 @@ async function main() {
     assert(byId.get('f-abs')?.flags.some((f) => f.kind === 'absenceOver'), 'الغياب المتكرر مش متعلّم');
     assert(byId.get('f-note')?.flags.some((f) => f.kind === 'noteMissing'), 'النوتة الناقصة مش متعلّمة');
     assert(rows[0].studentId === 'f-abs', 'الترتيب مش بالأولوية');
+    assert(!byId.has('f-new'), 'دارس انضم النهارده اتعلّم «ناقص» — الشاشة هتبقى ضجيج أول يوم');
+    // ونفس الدارس القديم اللي عدّى عليه سبت بيتعلّم عادي
+    assert(byId.get('f-note')?.flags.some((f) => f.kind === 'noteMissing'), 'الدارس القديم مش متعلّم');
     // نفس الدارس بيتعلم «تكليف ناقص» لما مفيش تسليم، وبيختفي لما يسلم
     assert(
       byId.get('f-note')?.flags.some((f) => f.kind === 'assignmentMissing'),

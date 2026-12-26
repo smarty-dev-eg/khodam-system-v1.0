@@ -10,6 +10,8 @@ import { useServiceInfo } from '../lib/service';
 interface NavItem {
   to: string;
   label: string;
+  /** الاسم المختصر في البار السفلي على الموبايل — السايدبار بيفضل بالاسم الكامل */
+  short?: string;
   icon: IconName;
   end?: boolean;
 }
@@ -71,7 +73,7 @@ export default function Layout() {
       ? [{ to: '/app/students', label: 'الدارسين', icon: 'users' as const }]
       : []),
     ...(['amin', 'priest', 'developer'].includes(profile.role)
-      ? [{ to: '/app/batches', label: 'الدفعات والمجموعات', icon: 'layers' as const }]
+      ? [{ to: '/app/batches', label: 'الدفعات والمجموعات', short: 'الدفعات', icon: 'layers' as const }]
       : []),
     ...(can.reviewApplications(profile.role)
       ? [{ to: '/app/applications', label: 'طلبات الالتحاق', icon: 'inbox' as const }]
@@ -379,7 +381,7 @@ export default function Layout() {
             <span className="mobile-nav-icon" aria-hidden="true">
               <Icon name={item.icon} size={19} />
             </span>
-            <span className="mobile-nav-label">{item.label}</span>
+            <span className="mobile-nav-label">{item.short ?? item.label}</span>
           </NavLink>
         ))}
       </nav>

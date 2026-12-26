@@ -68,7 +68,7 @@ export default function FollowUp() {
           followupRows({
             students: mine,
             records: records as never,
-            sessionsPlanned: sessions.length,
+            sessionDates: sessions.map((x) => x.date),
             settings,
             notes: notes as never,
             monthStart: monthStart(),
