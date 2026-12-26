@@ -4,7 +4,7 @@
  * كل خطوة بتطبع نجحت/فشلت وسبب الفشل، والتمرين بيكمّل لباقي الخطوات.
  */
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
 import { auth, db } from '../src/lib/firebase';
 import {
   createStudent,
@@ -75,7 +75,7 @@ import { writeExamMark } from '../src/lib/markRequests';
 import { createCorrection, decideCorrection, executeCorrection, listCorrections } from '../src/lib/correctionRequests';
 import { writeCourseworkMark } from '../src/lib/coursework';
 import { activeDelegationFor, createDelegation, createDuty, listDuties, revokeDelegation } from '../src/lib/duties';
-import { commitStudentImport, listImportRuns, previewStudents } from '../src/lib/imports';
+import { commitStudentImport, listImportRuns, listImportedStudents, previewStudents, verifyImportedStudents } from '../src/lib/imports';
 import { dashboardNumbers } from '../src/lib/dashboard';
 import { listMyNotifications, markAllRead, notifyUser } from '../src/lib/notifications';
 import { setViewer } from '../src/lib/scope';
@@ -579,7 +579,30 @@ async function main() {
     assert(unverified.length === 2, 'المستورد اتحسب معتمد');
     const runs = await listImportRuns();
     assert(runs.length === 1, `تقارير الاستيراد ${runs.length}`);
-    return `صفوف ٣ · دخل ${run.importedCount} · اتبعد ${run.excludedCount} · محتاج مراجعة ${run.reviewCount} · غير معتمد · تقرير ١`;
+
+    // §15.2: الصف المستورد بيفضل غير متراجع لحد مراجعة صريحة، ومصدره مسجل معاه.
+    const before = await listImportedStudents();
+    const pendingRows = before.filter((r) => !r.verified);
+    assert(pendingRows.length === 2, `مستوردين غير متراجعين ${pendingRows.length}`);
+    assert(
+      pendingRows.every((r) => r.fileName === 'history-2017.csv' && r.importedAt.length > 0),
+      'مصدر الصف المستورد مش مسجل',
+    );
+    await verifyImportedStudents(pendingRows.map((r) => r.id), { uid: uids.amin, name: 'مينا فايز' });
+    const afterVerify = await listImportedStudents();
+    assert(afterVerify.every((r) => r.verified), 'الاعتماد ما اشتغلش');
+
+    // الخادم ممنوع يعتمد صف مستورد
+    await signIn('servant');
+    let verifyDenied = false;
+    try {
+      await updateDoc(doc(db, 'students', pendingRows[0].id), { verified: false });
+    } catch {
+      verifyDenied = true;
+    }
+    assert(verifyDenied, 'الخادم قدر يعتمد صف مستورد');
+
+    return `صفوف ٣ · دخل ${run.importedCount} · اتبعد ${run.excludedCount} · محتاج مراجعة ${run.reviewCount} · غير معتمد · مصدره مسجل · اعتماد ٢ · الخادم ممنوع`;
   });
 
   // ---------- ١٠.٩٥) مركز الإشعارات ----------

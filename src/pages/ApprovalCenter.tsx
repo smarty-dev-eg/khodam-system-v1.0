@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
-import { listTerms } from '../lib/data';
+import { listAllNotes, listStudents, listTerms } from '../lib/data';
 import { listBooks, listPendingDrafts, approveSchedule, type BookOption, type ExamScheduleDoc } from '../lib/examSchedule';
 import { listPendingRequests, listRecentAudit, type AuditEntry, type MarkRequest } from '../lib/markRequests';
 import {
@@ -9,9 +9,10 @@ import {
   listPendingResultDrafts,
   type ResultCycleDoc,
 } from '../lib/resultCycle';
+import { currentMonth, monthOf, notesOverview } from '../lib/reports';
 import { useToast } from '../components/Toast';
 import Icon from '../components/Icon';
-import type { Term } from '../lib/types';
+import type { SpiritualNote, Student, Term } from '../lib/types';
 
 /**
  * مركز الاعتماد: كل اللي مستني قرار الأب الكاهن في شاشة واحدة —
@@ -26,6 +27,8 @@ export default function ApprovalCenter() {
   const [drafts, setDrafts] = useState<ExamScheduleDoc[]>([]);
   const [requests, setRequests] = useState<MarkRequest[]>([]);
   const [resultDrafts, setResultDrafts] = useState<ResultCycleDoc[]>([]);
+  const [notesAll, setNotesAll] = useState<SpiritualNote[]>([]);
+  const [studentsAll, setStudentsAll] = useState<Student[]>([]);
   const [audit, setAudit] = useState<AuditEntry[]>([]);
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -33,20 +36,42 @@ export default function ApprovalCenter() {
 
   const isPriest = profile?.role === 'priest' || profile?.role === 'developer';
 
+  /**
+   * الموقف الروحي للترم اللي بيتعتمد (§8.4): الاعتماد هنا معناه النتائج
+   * والموقف الروحي مع بعض، فالملخص لازم يبقى قصاد عين الأب وقت القرار.
+   * الشهر = آخر شهر ليه نوتة عند دارسين الدفعة، وإلا الشهر الحالي.
+   */
+  const noteSummaryFor = (draft: ResultCycleDoc) => {
+    const inService = studentsAll.filter(
+      (s) => s.batchId === draft.batchId && !['graduated', 'withdrawn', 'interrupted', 'postponed'].includes(s.status),
+    );
+    const months = notesAll
+      .filter((n) => n.date && inService.some((s) => s.id === n.studentId))
+      .map((n) => monthOf(n.date as string))
+      .sort();
+    const month = months[months.length - 1] ?? currentMonth();
+    const rep = notesOverview({ students: inService, notes: notesAll, month });
+    return { month, students: inService.length, pending: rep.pendingReview, approved: rep.approved, missing: rep.missingCount };
+  };
+
   const load = async () => {
     setLoading(true);
     setError(null);
     try {
-      const [d, r, a, res] = await Promise.all([
+      const [d, r, a, res, notes, students] = await Promise.all([
         listPendingDrafts(),
         listPendingRequests(),
         isPriest ? listRecentAudit(15) : Promise.resolve([] as AuditEntry[]),
         listPendingResultDrafts(),
+        listAllNotes(),
+        listStudents(),
       ]);
       setDrafts(d);
       setRequests(r);
       setAudit(a);
       setResultDrafts(res);
+      setNotesAll(notes);
+      setStudentsAll(students);
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -205,6 +230,10 @@ export default function ApprovalCenter() {
               نتائج ترم مستنية الاعتماد
             </div>
             <div className="gold-line" />
+            <p className="card-note">
+              الاعتماد هنا معناه اعتماد <b>النتائج والموقف الروحي مع بعض</b> — مش النتائج بس. عشان كده
+              جنب كل ترم ملخص النوتة: كام دارس نوتته ناقصة، وكام نوتة مستنية مراجعة، وكام اتعتمدت.
+            </p>
             {resultDrafts.length === 0 ? (
               <p className="card-note">مفيش نتائج مستنية. أول ما أمين الخدمة يبعت نتائج ترم للاعتماد بتظهر هنا.</p>
             ) : (
@@ -218,6 +247,7 @@ export default function ApprovalCenter() {
                       <th>الدارسين</th>
                       <th>ناجح / راسب / لسه</th>
                       <th>بعتها</th>
+                      <th>الموقف الروحي</th>
                       <th> </th>
                     </tr>
                   </thead>
@@ -232,6 +262,16 @@ export default function ApprovalCenter() {
                           {d.counts.pass} / {d.counts.fail} / {d.counts.pending}
                         </td>
                         <td data-label="بعتها">{d.submittedByName || '—'}</td>
+                        <td data-label="الموقف الروحي">
+                          {(() => {
+                            const n = noteSummaryFor(d);
+                            return (
+                              <span className="mini-lines">
+                                {n.month}: معتمد {n.approved} · مستني {n.pending} · ناقص {n.missing}
+                              </span>
+                            );
+                          })()}
+                        </td>
                         <td data-label="قرار">
                           <div className="table-actions row-acts">
                             <Link className="btn-icon" to="/app/result" title="افتح النتائج" aria-label="افتح النتائج">
