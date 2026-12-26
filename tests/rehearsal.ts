@@ -35,6 +35,7 @@ import { countBy, servantNames } from '../src/lib/reports';
 import { toCsv } from '../src/lib/csv';
 import { bookOptionsFor, listBooks } from '../src/lib/examSchedule';
 import { listNotesForStudent } from '../src/lib/data';
+import { decideLeave, listAllLeaves, requestLeave } from '../src/lib/studentLeaves';
 import { listCourseworkForStudent } from '../src/lib/coursework';
 import { listExamResultsForStudent } from '../src/lib/exams';
 import { BASE_BOOKS, BASE_SETTINGS } from '../src/lib/setupData';
@@ -920,6 +921,71 @@ async function main() {
     const after = await listBooks();
     assert(!after.some((b) => b.title === 'كتاب التمرين'), 'كتاب التمرين فضل بعد التنظيف');
     return `الكتب من Firestore (${after.length}) · كتاب جديد ظهر فورًا · كتاب الدارس الغريب فضل في الاختيارات · الخادم بيقرا والكتابة ممنوعة عليه`;
+  });
+
+  await step(12.96, 'التأجيل والانقطاع والعودة (§4.5): طلب → قرار → تغيّر الحالة، ومفيش حذف', async () => {
+    await signIn('amin');
+    const actor = { uid: uids.amin, name: 'مينا فايز' };
+    const target = created[2];
+
+    const id = await requestLeave(
+      { student: { ...(created[2] as never), status: 'active' }, kind: 'postpone', reason: 'ظروف صحية', startDate: '2027-01-10' } as never,
+      actor,
+    );
+    let rows = await listAllLeaves();
+    const mine = rows.find((r) => r.id === id)!;
+    assert(mine && mine.decision === 'pending', 'الطلب مش مسجل بحالة مستني قرار');
+    let student = await getStudent(target.id);
+    assert(student?.status === 'active', 'الحالة اتغيرت قبل القرار');
+
+    await decideLeave(mine, 'approved', 'الموافقة على التأجيل', actor);
+    rows = await listAllLeaves();
+    assert(rows.find((r) => r.id === id)?.decision === 'approved', 'القرار ماتسجلش');
+    student = await getStudent(target.id);
+    assert(student?.status === 'postponed', `حالة الدارس بعد الموافقة ${student?.status} مش مؤجل`);
+    assert(rows.filter((r) => r.studentId === target.id).length === 1, 'السجل القديم اتمسح بعد القرار');
+
+    const backId = await requestLeave(
+      {
+        student: { ...(created[2] as never), status: 'postponed' },
+        kind: 'return',
+        reason: 'انتهت الظروف ورجع',
+        startDate: '2027-02-01',
+        returnBatchId: 'batch-current',
+        returnBookTitle: 'الكتاب الأول',
+      } as never,
+      actor,
+    );
+    const backRow = (await listAllLeaves()).find((r) => r.id === backId)!;
+    await decideLeave(backRow, 'approved', 'رجوع مقبول', actor);
+    student = await getStudent(target.id);
+    assert(student?.status === 'active', `حالة الدارس بعد العودة ${student?.status} مش منتظم`);
+    assert(student?.khodamBook === 'الكتاب الأول', 'كتاب الرجوع ماتسجلش');
+
+    const rejId = await requestLeave(
+      { student: { ...(created[2] as never), status: 'active' }, kind: 'interrupt', reason: 'طلب انقطاع', startDate: '2027-03-01' } as never,
+      actor,
+    );
+    const rejRow = (await listAllLeaves()).find((r) => r.id === rejId)!;
+    await decideLeave(rejRow, 'rejected', 'مكمل الدراسة', actor);
+    student = await getStudent(target.id);
+    assert(student?.status === 'active', 'الرفض غيّر حالة الدارس');
+    const all = await listAllLeaves();
+    assert(all.filter((r) => r.studentId === target.id).length === 3, 'سجلات الطلبات مش محفوظة كلها');
+
+    await signIn('servant');
+    let servantDenied = false;
+    try {
+      await requestLeave(
+        { student: { ...(created[2] as never), status: 'active' }, kind: 'postpone', reason: 'محاولة خادم', startDate: '2027-04-01' } as never,
+        { uid: uids.servant, name: 'بيشوي سمير' },
+      );
+    } catch {
+      servantDenied = true;
+    }
+    assert(servantDenied, 'الخادم قدر يسجل طلب تأجيل — المفروض للطاقم بس');
+
+    return `طلب ${target.name}: مستني → موافقة (مؤجل) → عودة (منتظم + الكتاب) → رفض (ما اتغيرش) · ٣ سجلات محفوظة · الخادم ممنوع`;
   });
 
   await step(12.97, 'حساب دارس: يقرا بتاعه بس، وممنوع يقرا غيره أو يكتب درجته', async () => {
