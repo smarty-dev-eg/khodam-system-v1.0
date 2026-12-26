@@ -82,6 +82,7 @@ export default function Layout() {
     ...(profile.role === 'student'
       ? [
           { to: '/app/my', label: 'ملفي الدراسي', icon: 'chart' as const },
+          { to: '/app/my-attendance', label: 'حضوري', icon: 'check' as const },
           { to: '/app/path', label: 'المسار الدراسي', icon: 'layers' as const },
           { to: '/app/note', label: 'النوتة الروحية', icon: 'book' as const },
         ]

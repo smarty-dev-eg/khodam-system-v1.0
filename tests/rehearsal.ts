@@ -55,6 +55,7 @@ import {
   submitAssignment,
 } from '../src/lib/assignments';
 import { listCourseworkForStudent } from '../src/lib/coursework';
+import { listAttendanceForStudent } from '../src/lib/data';
 import { listExamResultsForStudent } from '../src/lib/exams';
 import { BASE_BOOKS, BASE_SETTINGS } from '../src/lib/setupData';
 import { saveCourseworkScore } from '../src/lib/coursework';
@@ -1289,6 +1290,18 @@ async function main() {
     assert(att.every((r) => r.studentId === mine.id), 'حضور حد تاني ظهر للدارس');
     assert(marks.every((r) => r.studentId === mine.id), 'درجات حد تاني ظهرت للدارس');
     assert(work.every((r) => r.studentId === mine.id), 'أعمال سنة حد تاني ظهرت للدارس');
+
+    // سجل الحضور التفصيلي (§18.2): الدارس بيقرا صفوفه باستعلام مفلتر بـstudentId،
+    // ولو حاول يقرا صفوف زميله ما بيلاقيش حاجة (أو القاعدة بترفض).
+    const myRows = await attempt('سجل حضوري', () => listAttendanceForStudent(mine.id));
+    assert(myRows.every((r) => r.studentId === mine.id), 'سجل الحضور فيه صف حد تاني');
+    let otherRows = 0;
+    try {
+      otherRows = (await listAttendanceForStudent(other.id)).length;
+    } catch {
+      otherRows = 0;
+    }
+    assert(otherRows === 0, `الدارس قرا ${otherRows} صف حضور لزميله`);
     assert(att.length > 0, 'الدارس مش شايف حضوره أصلًا');
 
     const [sessions, terms, corrections, student] = await Promise.all([

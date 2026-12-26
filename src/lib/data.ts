@@ -187,9 +187,25 @@ export async function ensureSession(date: string, offeringId: string, lectures: 
 export interface AttendanceRow extends Record<string, unknown> {
   id: string;
   studentId: string;
+  sessionId?: string;
+  date?: string;
   arrivedAt?: string;
+  minutesLate?: number;
   questionsScore?: number;
   fullAbsence?: boolean;
+}
+
+/**
+ * حضور دارس واحد (§18.2). لازم استعلام مفلتر بـstudentId عشان القاعدة
+ * اللي بتسمح للدارس يقرا صفوفه هو بس تقبل الاستعلام.
+ */
+export async function listAttendanceForStudent(studentId: string): Promise<AttendanceRow[]> {
+  const snap = await getDocs(
+    query(collection(db, 'attendance'), where('studentId', '==', studentId)),
+  );
+  return snap.docs
+    .map((d) => ({ ...(d.data() as Record<string, unknown>), id: d.id } as AttendanceRow))
+    .sort((a, b) => String(b.date ?? '').localeCompare(String(a.date ?? '')));
 }
 
 export async function listAttendanceForSession(sessionId: string): Promise<AttendanceRow[]> {
