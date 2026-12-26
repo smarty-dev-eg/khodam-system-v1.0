@@ -767,6 +767,17 @@ async function main() {
     // أ و ب ليهم نوتة الشهر (معتمدة/متقدمة)، ج مسودة بس = ناقص
     assert(nr.missingCount === 1, `النواقص ${nr.missingCount} مش ١ (المسودة مش نوتة)`);
     assert(nr.rows.find((r) => r.studentId === 'b')!.missing === false, 'المتقدمة اتحسبت ناقصة');
+    // العدّادات فوق والجدول تحت لازم يقرّوا مع بعض: مجموع الأعمدة = العدّادات
+    const sumApproved = nr.rows.reduce((t, r) => t + r.approvedCount, 0);
+    const sumPending = nr.rows.reduce((t, r) => t + r.pendingCount, 0);
+    const sumMonth = nr.rows.reduce((t, r) => t + r.monthCount, 0);
+    assert(sumApproved === nr.approved, `معتمد في الجدول ${sumApproved} والعدّاد ${nr.approved}`);
+    assert(sumPending === nr.pendingReview, `مستني في الجدول ${sumPending} والعدّاد ${nr.pendingReview}`);
+    assert(sumMonth === nr.approved + nr.pendingReview, 'مجموع نوتة الشهر مش مطابق للعدّادات');
+    assert(
+      nr.rows.find((r) => r.studentId === 'b')!.pendingCount === 1,
+      'نوتة ب المتقدمة مش محسوبة مستنية مراجعة',
+    );
     const rowA = nr.rows.find((r) => r.studentId === 'a')!;
     assert(rowA.monthCount === 1 && rowA.cumulative === 2, `تراكمي أ ${rowA.cumulative} مش ٢`);
     assert(rowA.lastDate === '2026-12-05', `آخر نوتة ${rowA.lastDate}`);

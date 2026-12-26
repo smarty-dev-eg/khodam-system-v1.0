@@ -54,6 +54,10 @@ export interface NoteRow {
   code: string;
   /** نوتة الشهر المختار */
   monthCount: number;
+  /** منها معتمدة */
+  approvedCount: number;
+  /** منها مستنية مراجعة */
+  pendingCount: number;
   /** كل النوتة المسجلة للدارس */
   cumulative: number;
   lastDate: string | null;
@@ -108,8 +112,10 @@ export function notesOverview(input: {
     const own = input.notes.filter((n) => n.studentId === s.id);
     const inMonth = own.filter((n) => n.date && monthOf(n.date) === input.month);
     const submitted = inMonth.filter((n) => n.status !== 'draft');
-    pendingReview += submitted.filter((n) => n.status === 'submitted').length;
-    approved += submitted.filter((n) => n.status === 'reviewed').length;
+    const pendingCount = submitted.filter((n) => n.status === 'submitted').length;
+    const approvedCount = submitted.filter((n) => n.status === 'reviewed').length;
+    pendingReview += pendingCount;
+    approved += approvedCount;
     const lastDate = own.reduce<string | null>(
       (acc, n) => (n.date && (!acc || n.date > acc) ? n.date : acc),
       null,
@@ -121,16 +127,19 @@ export function notesOverview(input: {
       name: s.name,
       code: s.code,
       monthCount: submitted.length,
+      approvedCount,
+      pendingCount,
       cumulative: own.filter((n) => n.status !== 'draft').length,
       lastDate,
       missing,
     });
   }
 
-  // النواقص الأول، وبعدهم الأقل نوتة، وبعدهم بالاسم
+  // النواقص الأول، وبعدهم اللي مستني مراجعة، وبعدهم الأقل نوتة، وبعدهم بالاسم
   rows.sort(
     (a, b) =>
       Number(b.missing) - Number(a.missing) ||
+      b.pendingCount - a.pendingCount ||
       a.monthCount - b.monthCount ||
       a.name.localeCompare(b.name, 'ar'),
   );

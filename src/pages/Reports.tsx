@@ -574,13 +574,20 @@ export default function Reports() {
             </div>
             <div className="gold-line" />
             <p className="card-note">
-              الشهرية: نوتة الشهر المختار. التراكمية: كل نوتة الدارس المسجلة. الناقص: دارس مفيهوش نوتة
-              الشهر المختار (المسودة مش محسوبة).
+              العدّادات والجدول اللي تحت على شهر واحد بس: <b>{activeMonth}</b>. الشهرية: نوتة الشهر
+              المختار. التراكمية: كل نوتة الدارس المسجلة على كل الشهور. الناقص: دارس مفيهوش نوتة الشهر
+              المختار (المسودة مش محسوبة).
             </p>
             <div className="lines">
-              <div className="line"><span>مستنية مراجعة</span><b>{notesReport.pendingReview}</b></div>
-              <div className="line"><span>اتعتمدت</span><b>{notesReport.approved}</b></div>
-              <div className="line"><span>نوتة ناقصة</span><b>{notesReport.missingCount}</b></div>
+              <div className="line">
+                <span>مستنية مراجعة — {activeMonth}</span><b>{notesReport.pendingReview}</b>
+              </div>
+              <div className="line">
+                <span>اتعتمدت — {activeMonth}</span><b>{notesReport.approved}</b>
+              </div>
+              <div className="line">
+                <span>دارسين نوتتهم ناقصة — {activeMonth}</span><b>{notesReport.missingCount}</b>
+              </div>
             </div>
             <div className="table-wrap" style={{ marginTop: 12 }}>
               <table>
@@ -589,6 +596,8 @@ export default function Reports() {
                     <th>الدارس</th>
                     <th>الكود</th>
                     <th>نوتة الشهر</th>
+                    <th>معتمد</th>
+                    <th>مستني مراجعة</th>
                     <th>التراكمي</th>
                     <th>آخر نوتة</th>
                     <th>الموقف</th>
@@ -600,17 +609,23 @@ export default function Reports() {
                       <td data-label="الدارس">{r.name}</td>
                       <td data-label="الكود" className="cw-code">{r.code}</td>
                       <td data-label="نوتة الشهر">{r.monthCount}</td>
+                      <td data-label="معتمد">{r.approvedCount}</td>
+                      <td data-label="مستني مراجعة">{r.pendingCount}</td>
                       <td data-label="التراكمي">{r.cumulative}</td>
                       <td data-label="آخر نوتة">{r.lastDate ?? '—'}</td>
                       <td data-label="الموقف">
-                        <span className={`badge ${r.missing ? 'badge-danger' : 'badge-success'}`}>
-                          {r.missing ? 'ناقص' : 'تمام'}
+                        <span
+                          className={`badge ${
+                            r.missing ? 'badge-danger' : r.pendingCount > 0 ? 'badge-warning' : 'badge-success'
+                          }`}
+                        >
+                          {r.missing ? 'ناقص' : r.pendingCount > 0 ? 'مستني مراجعة' : 'معتمد'}
                         </span>
                       </td>
                     </tr>
                   ))}
                   {!notesReport.rows.length && (
-                    <tr><td colSpan={6}>مفيش دارسين في الفلتر الحالي.</td></tr>
+                    <tr><td colSpan={8}>مفيش دارسين في الفلتر الحالي.</td></tr>
                   )}
                 </tbody>
               </table>
