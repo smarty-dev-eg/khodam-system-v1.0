@@ -242,6 +242,13 @@ export interface Batch {
   startBookId?: string;
   servantIds?: string[];
   studentCount?: number;
+  /** الدفعة مقفولة في الأرشيف — مفيش حذف، السجلات تحتها زي ما هي (§15.4) */
+  archived?: boolean;
+  archivedAt?: unknown;
+  archivedBy?: string;
+  archivedByName?: string;
+  restoredAt?: unknown;
+  restoredBy?: string;
 }
 
 export interface Term {

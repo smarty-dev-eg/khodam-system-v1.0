@@ -24,6 +24,13 @@ import {
 import { loadSettings, type Settings } from '../src/lib/settings';
 import { DEFAULT_GRADE_BANDS, DEFAULT_GRADE_SETTINGS, gradeFor, rankWithin, validateGradeBands } from '../src/lib/grades';
 import { notesOverview, recurringAbsence, servantDistribution } from '../src/lib/reports';
+import {
+  archivedStudents,
+  archiveTotals,
+  batchArchiveRows,
+  matchesQuery,
+  setBatchArchived,
+} from '../src/lib/archive';
 import { BASE_BOOKS, BASE_SETTINGS } from '../src/lib/setupData';
 import { saveCourseworkScore } from '../src/lib/coursework';
 import { maybeRaiseAbsenceAlert, standingFor } from '../src/lib/absence';
@@ -799,6 +806,59 @@ async function main() {
     assert(dist.rows[1].count === 0, 'الخادم الفاضي مش صفر');
     assert(dist.unassigned.length === 1, `بدون خادم ${dist.unassigned.length} مش ١`);
     return `غياب متكرر ${rows.length} (عدّى/قرب) · نوتة: ${nr.approved} معتمدة و${nr.pendingReview} مستنية و${nr.missingCount} ناقصة · توزيع ${dist.rows.length} خادم و${dist.unassigned.length} بدون خادم`;
+  });
+
+  await step(12.8, 'الأرشيف §15.1/§15.4: أرشفة دفعة وإرجاعها بدون أي حذف', async () => {
+    // دوال خالصة: الأرشيف بياخد الحالات الخارجة من الخدمة بس، والبحث بالاسم والكود
+    const fake = [
+      { id: 'x1', name: 'كيرلس عماد', code: 'KH-1', status: 'graduated', batchId: 'b1' },
+      { id: 'x2', name: 'منسحب', code: 'KH-2', status: 'withdrawn', batchId: 'b1' },
+      { id: 'x3', name: 'منتظم', code: 'KH-3', status: 'active', batchId: 'b1' },
+      { id: 'x4', name: 'قديم', code: 'KH-4', status: 'graduated', batchId: 'b0' },
+    ] as never[];
+    const arch = archivedStudents(fake);
+    assert(arch.length === 3, `أرشيف الملفات ${arch.length} مش ٣`);
+    assert(matchesQuery(arch.find((x) => x.code === 'KH-1')!, 'KH-1'), 'البحث بالكود مش شغال');
+    assert(matchesQuery(arch.find((x) => x.code === 'KH-1')!, 'kh-1'), 'البحث بالكود مش حساس لحالة الحروف');
+    assert(archivedStudents(fake, 'كيرلس').length === 1, 'البحث بالاسم مش شغال');
+    const rows = batchArchiveRows(
+      [
+        { id: 'b0', name: 'دفعة قديمة' },
+        { id: 'b1', name: 'الدفعة الحالية' },
+      ] as never[],
+      fake,
+    );
+    const old = rows.find((r) => r.id === 'b0')!;
+    const cur = rows.find((r) => r.id === 'b1')!;
+    assert(old.archived && old.graduated === 1, 'الدفعة القديمة مش مقفولة');
+    assert(!cur.archived && cur.active === 1 && cur.out === 1 && cur.graduated === 1, 'أرقام الدفعة الحالية غلط');
+    const totals = archiveTotals(fake, rows);
+    assert(totals.students === 3 && totals.graduated === 2 && totals.out === 1, 'إجماليات الأرشيف غلط');
+
+    // كتابة حقيقية: الأب يأرشف الدفعة، الخادم ممنوع، والإرجاع بيرجّعها
+    await signIn('priest');
+    await setBatchArchived('batch-current', true, { uid: uids.priest, name: 'الأب الكاهن' });
+    let snap = await getDoc(doc(db, 'batches', 'batch-current'));
+    assert(snap.data()?.archived === true, 'الأرشفة ماتكتبتش');
+    const studentsAfter = await listStudents();
+    assert(studentsAfter.length > 0, 'الأرشفة مسحت دارسين — ممنوع');
+    const archiveRowsLive = batchArchiveRows(await listBatches(), studentsAfter);
+    assert(archiveRowsLive.find((r) => r.id === 'batch-current')?.archived === true, 'الدفعة مش ظاهرة مؤرشفة');
+
+    await signIn('servant');
+    let denied = false;
+    try {
+      await setBatchArchived('batch-current', false, { uid: uids.servant, name: 'بيشوي سمير' });
+    } catch {
+      denied = true;
+    }
+    assert(denied, 'الخادم قدر يأرشف دفعة — المفروض ممنوع');
+
+    await signIn('priest');
+    await setBatchArchived('batch-current', false, { uid: uids.priest, name: 'الأب الكاهن' });
+    snap = await getDoc(doc(db, 'batches', 'batch-current'));
+    assert(snap.data()?.archived === false, 'الإرجاع ماتكتبش');
+    return `أرشيف ${totals.students} ملف · أرشفة الدفعة اتكتبت والأب بس · الخادم اترفض · الإرجاع رجّعها والدارسين زي ما هم`;
   });
 
   // ---------- ١٣) إرسال النتائج ----------

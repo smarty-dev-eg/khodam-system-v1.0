@@ -35,6 +35,7 @@ import ImportData from './pages/ImportData';
 import Notifications from './pages/Notifications';
 import MakeupExams from './pages/MakeupExams';
 import Graduation from './pages/Graduation';
+import Archive from './pages/Archive';
 import { configError } from './lib/firebase';
 import Icon from './components/Icon';
 
@@ -111,6 +112,7 @@ export default function App() {
         <Route path="notifications" element={<Notifications />} />
         <Route path="makeup" element={<MakeupExams />} />
         <Route path="graduation" element={<Graduation />} />
+        <Route path="archive" element={<Archive />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
