@@ -12,6 +12,14 @@
 
 export type PolicyState = 'settled' | 'open';
 
+/**
+ * أولوية القرار للمفتوح:
+ * - now: لازم يتقرر قبل أول سبت، لأن الافتراضي إما بيحسب رقم غلط أو بيبني هيكل
+ *   بيتغير بعدين بمشقة (حضور مسجل على كتاب غلط، نوتة بتتحسب على قاعدة غلط).
+ * - later: ممكن يمشي على الافتراضي ويتغير من الإعدادات في أي وقت من غير ما يضيع تاريخ.
+ */
+export type PolicyPriority = 'now' | 'later';
+
 export interface PolicyItem {
   id: string;
   topic: string;
@@ -22,6 +30,10 @@ export interface PolicyItem {
   where?: string;
   /** المطلوب من الأب (للمفتوح) */
   needed?: string;
+  /** للمفتوح بس: قبل أول سبت ولا ممكن يستنى */
+  priority?: PolicyPriority;
+  /** ليه ده لازم دلوقتي / ليه ممكن يستنى */
+  why?: string;
 }
 
 export const POLICY_ITEMS: PolicyItem[] = [
@@ -132,6 +144,8 @@ export const POLICY_ITEMS: PolicyItem[] = [
     text: 'الوصف التفصيلي بيعرض كتاب لكل ترم، والتصورات السابقة فيها كتابين بالتوازي في الترم.',
     state: 'open',
     needed: 'اعتماد المسار الأكاديمي النهائي (كتاب واحد للترم ولا اتنين).',
+    priority: 'now',
+    why: 'تهيئة الكتب والترمات بتتعمل قبل أول سبت، والحضور بيتسجل على كتاب/مادة. لو الترم فيه كتابين بالتوازي والافتراضي كتاب واحد، الهيكل بيتعمل تاني بعد ما يكون اتملى حضور.',
   },
   {
     id: 'student-path',
@@ -139,6 +153,8 @@ export const POLICY_ITEMS: PolicyItem[] = [
     text: 'ممكن الدارس يبدأ من كتاب مختلف حسب حالته.',
     state: 'open',
     needed: 'قواعد التسجيل والانتقال بين الكتب.',
+    priority: 'later',
+    why: 'الافتراضي إن الدارس يبدأ من كتاب دفعته، وده بيشتغل. الانتقال لكتاب تاني بيتعمل وقت الحاجة.',
   },
   {
     id: 'note-items',
@@ -146,6 +162,8 @@ export const POLICY_ITEMS: PolicyItem[] = [
     text: 'بعض الصياغات بتقول ٢١ يوم لكل بند، وصياغات تانية بتركز على نسبة الإنجيل والصلاة.',
     state: 'open',
     needed: 'تثبيت القاعدة لكل عنصر (أيام ولا نسبة).',
+    priority: 'now',
+    why: 'شاشة النوتة بتتحسب من البنود دي، ولو القاعدة غلط كل نوتة من أول سبت بتتحسب غلط.',
   },
   {
     id: 'note-barring',
@@ -153,6 +171,8 @@ export const POLICY_ITEMS: PolicyItem[] = [
     text: 'الحد ثلاثة أشهر، ومش محدد هل هي متتالية ولا متفرقة.',
     state: 'open',
     needed: 'طريقة تطبيق الحرمان.',
+    priority: 'later',
+    why: 'الحرمان بيظهر بعد ثلاثة شهور، والافتراضي (متفرقة) بيتغير من الإعدادات في أي وقت.',
   },
   {
     id: 'confession',
@@ -160,13 +180,15 @@ export const POLICY_ITEMS: PolicyItem[] = [
     text: 'ورد مرة شهريًا وثلاث مرات في الترم — هل الشرطين مع بعض؟',
     state: 'open',
     needed: 'توضيح هل المطلوب الشرطان معًا.',
+    priority: 'now',
+    why: 'الاعتراف بند جوه النوتة، ونفس السبب: أول سبت بيسجل على قاعدة لازم تكون متقررة.',
   },
   {
     id: 'work-weights',
     topic: 'أوزان أعمال السنة',
-    text: 'المرجع بيقول خمسة مكونات متساوية، والتصورات السابقة فيها تفاصيل وأوزان تانية.',
-    state: 'open',
-    needed: 'اعتماد التوزيع النهائي (بيتحفظ في إعدادات أعمال السنة).',
+    text: 'خمسة مكونات متساوية ٢٠٪ لكل مكوّن — ده اللي اتقرر، والمرجع كان بيقول نفس الحاجة والتصورات القديمة كانت مختلفة.',
+    state: 'settled',
+    where: 'الإعدادات ← أعمال السنة (خمسة مكونات ٢٠٪ لكل واحد، وقابلة للتعديل)',
   },
   {
     id: 'bonus-cap',
@@ -174,6 +196,8 @@ export const POLICY_ITEMS: PolicyItem[] = [
     text: 'حد نهائي ١٠٠٪، وفي نفس الوقت مجموع تفصيلي بيوصل ١٢٠٪.',
     state: 'open',
     needed: 'اعتماد طريقة الحساب (الحد بيتطبق إمتى).',
+    priority: 'later',
+    why: 'البونص والخصم بيتطبقوا على النتيجة، والنتيجة مش بتظهر قبل نهاية الترم.',
   },
   {
     id: 'late-split',
@@ -181,6 +205,8 @@ export const POLICY_ITEMS: PolicyItem[] = [
     text: 'قواعد التوقيت موجودة، لكن توزيع التأخير بين المحاضرتين محتاج ضبط.',
     state: 'open',
     needed: 'جدول احتساب نهائي للتأخير (بيتحفظ في قواعد التأخير بالإعدادات).',
+    priority: 'now',
+    why: 'تسجيل الحضور والتأخير بيبدأ أول سبت، والتأخير بيتحول وحدات غياب — القاعدة الغلط بتتحول لدرجات مش بتتصحح لوحدها.',
   },
   {
     id: 'listener-decision',
@@ -188,6 +214,8 @@ export const POLICY_ITEMS: PolicyItem[] = [
     text: 'بلوغ حد الغياب بيؤدي لمراجعة واعتماد التحويل لمستمع.',
     state: 'open',
     needed: 'تحديد صاحب القرار النهائي وإجراءاته.',
+    priority: 'later',
+    why: 'محتاج قرار لما أول دارس يعدّي حد الغياب، والقرار بيتاخد ساعتها.',
   },
   {
     id: 'grade-bands',
@@ -195,6 +223,8 @@ export const POLICY_ITEMS: PolicyItem[] = [
     text: 'أسماء التقديرات مذكورة من غير حدود النسب.',
     state: 'open',
     needed: 'اعتماد شرائح التقدير (الشاشة بتستخدم شرائح مؤقتة لحد ما تتقرر).',
+    priority: 'later',
+    why: 'شرائح التقدير بتتطبق على النتيجة المعتمدة، مش على الحضور. الشرائح المؤقتة شغالة لحد ما تتقرر.',
   },
   {
     id: 'ranking',
@@ -202,6 +232,8 @@ export const POLICY_ITEMS: PolicyItem[] = [
     text: 'الترتيب مذكور على الدفعة من غير بيان طريقة الحساب.',
     state: 'open',
     needed: 'اعتماد قاعدة الترتيب.',
+    priority: 'later',
+    why: 'الترتيب مالوش شاشة حرجة قبل أول نتيجة معتمدة.',
   },
   {
     id: 'makeup-policy',
@@ -209,6 +241,8 @@ export const POLICY_ITEMS: PolicyItem[] = [
     text: 'تنظيمها جه منفصل بنهاية الترم التاني في المناقشات.',
     state: 'open',
     needed: 'اعتماد السياسة التفصيلية للتخلفات.',
+    priority: 'later',
+    why: 'التخلفات بتظهر بنهاية الترم، مش أول سبت.',
   },
   {
     id: 'exceptions',
@@ -216,8 +250,17 @@ export const POLICY_ITEMS: PolicyItem[] = [
     text: 'وردت إمكانية الاستثناء بقرار من غير تحديد كل الأنواع وحدودها.',
     state: 'open',
     needed: 'إعداد جدول صلاحيات الاستثناء.',
+    priority: 'later',
+    why: 'الاستثناءات حالة بحالة، وبتتاخد وقت حدوثها.',
   },
 ];
 
 export const settledCount = () => POLICY_ITEMS.filter((i) => i.state === 'settled').length;
 export const openCount = () => POLICY_ITEMS.filter((i) => i.state === 'open').length;
+export const mustDecideNow = () => POLICY_ITEMS.filter((i) => i.state === 'open' && i.priority === 'now');
+export const canWait = () => POLICY_ITEMS.filter((i) => i.state === 'open' && i.priority !== 'now');
+
+export const PRIORITY_LABEL: Record<PolicyPriority, string> = {
+  now: 'لازم قبل ٢ يناير',
+  later: 'ممكن تستنى',
+};

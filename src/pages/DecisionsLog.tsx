@@ -8,7 +8,14 @@ import { listStudents } from '../lib/data';
 import { listGraduations } from '../lib/graduation';
 import { listRecentAudit } from '../lib/markRequests';
 import { listApprovedResultCycles } from '../lib/resultCycle';
-import { POLICY_ITEMS, openCount, settledCount, type PolicyState } from '../lib/policyLog';
+import {
+  POLICY_ITEMS,
+  openCount,
+  settledCount,
+  mustDecideNow,
+  PRIORITY_LABEL,
+  type PolicyState,
+} from '../lib/policyLog';
 import type { Role } from '../lib/types';
 
 /**
@@ -279,9 +286,10 @@ export default function DecisionsLog() {
         </div>
         <div className="gold-line" />
         <p className="card-note">
-          دي النقاط اللي الماستر برومبت سايبها مفتوحة أو متعارضة (§19). لحد ما تتقرر، النظام ماشي
-          على اللي محسوم بس، ومفيش قاعدة مخترعة في الكود. اللي محسوم مكتوب جنبه فين بيتظبط،
-          لأن حتى المحسوم بيتغيّر من الإعدادات مش من الكود.
+          دي النقاط اللي الماستر برومبت سايبها مفتوحة أو متعارضة (§19). منها <strong>{mustDecideNow().length}</strong>{' '}
+          لازم تتقرر قبل أول سبت — لأن الافتراضي فيها إما بيحسب رقم غلط أو بيبني هيكل بيتغير بعدين
+          بمشقة — والباقي ممكن يمشي على الافتراضي ويتغير من الإعدادات في أي وقت. لحد ما تتقرر،
+          النظام ماشي على اللي محسوم بس، ومفيش قاعدة مخترعة في الكود.
         </p>
         <div className="tabs">
           <button
@@ -309,9 +317,23 @@ export default function DecisionsLog() {
               </tr>
             </thead>
             <tbody>
-              {POLICY_ITEMS.filter((i) => i.state === policyTab).map((i) => (
+              {(policyTab === 'open'
+                ? POLICY_ITEMS.filter((i) => i.state === 'open').sort(
+                    (a, b) => (a.priority === 'now' ? 0 : 1) - (b.priority === 'now' ? 0 : 1),
+                  )
+                : POLICY_ITEMS.filter((i) => i.state === 'settled')
+              ).map((i) => (
                 <tr key={i.id}>
-                  <td data-label="الموضوع">{i.topic}</td>
+                  <td data-label="الموضوع">
+                    {i.topic}
+                    {i.state === 'open' && i.priority && (
+                      <div>
+                        <span className={`chip${i.priority === 'now' ? ' warn' : ''}`}>
+                          {PRIORITY_LABEL[i.priority]}
+                        </span>
+                      </div>
+                    )}
+                  </td>
                   <td data-label="النقطة">{i.text}</td>
                   <td data-label={policyTab === 'open' ? 'المطلوب' : 'فين بيتظبط'}>
                     {policyTab === 'open' ? i.needed : i.where}
