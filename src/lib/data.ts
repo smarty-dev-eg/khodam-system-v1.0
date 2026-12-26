@@ -16,8 +16,9 @@ import {
 } from 'firebase/firestore';
 import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signOut } from 'firebase/auth';
 import { deleteApp, initializeApp } from 'firebase/app';
-import { db, firebaseConfig, usingEmulators } from './firebase';
+import { auth, db, firebaseConfig, usingEmulators } from './firebase';
 import { currentScope, resyncStudentRows, scopeFields } from './scope';
+import { notifyUser } from './notifications';
 import type { Batch, Role, Servant, Session, SpiritualNote, Student, Term } from './types';
 import { reserveStudentCode } from './codes';
 import type { Settings } from './settings';
@@ -240,11 +241,31 @@ export async function getNote(studentId: string, date: string): Promise<Spiritua
 }
 
 export async function saveNote(note: SpiritualNote, studentName: string): Promise<void> {
+  const scope = await scopeFields(note.studentId);
   await setDoc(
     doc(db, 'spiritualNotes', `${note.studentId}_${note.date}`),
-    { ...note, ...(await scopeFields(note.studentId)), studentName, updatedAt: serverTimestamp() },
+    { ...note, ...scope, studentName, updatedAt: serverTimestamp() },
     { merge: true },
   );
+  // النوتة اللي بتتقدم بتنبّه خادم الدارس إن فيه مراجعة مستنية (§16.2)
+  if (note.status === 'submitted' && scope.servantIds.length) {
+    // fromUserId لازم يساوي المستخدم اللي داخل، وإلا قاعدة الإشعارات بترفض الكتابة
+    const actor = { uid: auth.currentUser?.uid ?? note.studentId, name: studentName };
+    await Promise.all(
+      scope.servantIds.map((uid) =>
+        notifyUser(
+          {
+            toUserId: uid,
+            title: 'نوتة تحتاج مراجعة',
+            body: `${studentName} قدّم نوتة ${note.date}`,
+            kind: 'noteReview',
+            link: '/app/review',
+          },
+          actor,
+        ).catch(() => undefined),
+      ),
+    );
+  }
 }
 
 export async function listNotesForStudent(studentId: string): Promise<SpiritualNote[]> {

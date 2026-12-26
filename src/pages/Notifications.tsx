@@ -18,6 +18,8 @@ const KIND_LABEL: Record<string, string> = {
   term: 'نتيجة ترم',
   absence: 'غياب',
   result: 'نتيجة',
+  noteReview: 'نوتة للمراجعة',
+  duty: 'تكليف',
 };
 
 export default function Notifications() {

@@ -923,6 +923,68 @@ async function main() {
     return `الكتب من Firestore (${after.length}) · كتاب جديد ظهر فورًا · كتاب الدارس الغريب فضل في الاختيارات · الخادم بيقرا والكتابة ممنوعة عليه`;
   });
 
+  await step(12.94, 'إشعارات §16: نوتة بتتقدم بتنبّه الخادم، وتكليف جديد بيوصل للمكلف', async () => {
+    const target = created[0];
+    const attempt = async <T,>(label: string, fn: () => Promise<T>): Promise<T> => {
+      try {
+        return await fn();
+      } catch (e) {
+        const m = (e as Error)?.message || (e as { code?: string })?.code || String(e);
+        throw new Error(`${label}: ${m || 'خطأ بدون رسالة'}`);
+      }
+    };
+    // نوتة بتتقدم للدارس → تنبيه لخادمه
+    await signIn('amin');
+    const today = new Date().toISOString().slice(0, 10);
+    await attempt('حفظ النوتة', () => saveNote(
+      {
+        id: `${target.id}_${today}`,
+        studentId: target.id,
+        date: today,
+        items: { attendance: true },
+        status: 'submitted',
+        dayTs: new Date(),
+      } as never,
+      target.name,
+    ));
+    // الخادم بيقرا إشعاراته هو (القاعدة بتسمح لصاحب الإشعار بس)
+    await signIn('servant');
+    const noteNotes = await attempt('قراءة إشعارات الخادم', () =>
+      getDocs(
+        query(collection(db, 'notifications'), where('toUserId', '==', uids.servant), where('kind', '==', 'noteReview')),
+      ),
+    );
+    assert(noteNotes.size >= 1, 'مفيش تنبيه للخادم إن فيه نوتة مستنية المراجعة');
+    const noteBody = String(noteNotes.docs[0].data().body ?? '');
+    assert(noteBody.includes(target.name), 'التنبيه مش فيه اسم الدارس');
+
+    // تكليف جديد → تنبيه للمكلف
+    await signIn('priest');
+    await attempt('إنشاء التكليف', () => createDuty(
+      {
+        personUid: uids.servant,
+        personName: 'بيشوي سمير',
+        typeKey: 'reportsOfficer',
+        scopeKind: 'batch',
+        scopeLabel: 'الدفعة الحالية',
+        actions: ['view'],
+        startDate: '2027-01-01',
+        endDate: '2027-01-31',
+      },
+      { uid: uids.priest, name: 'القمص يوحنا' },
+    ));
+    await signIn('servant');
+    const dutyNotes = await attempt('قراءة إشعار التكليف', () =>
+      getDocs(
+        query(collection(db, 'notifications'), where('toUserId', '==', uids.servant), where('kind', '==', 'duty')),
+      ),
+    );
+    assert(dutyNotes.size >= 1, 'مفيش تنبيه للمكلف بالتكليف الجديد');
+    const dutyBody = String(dutyNotes.docs[0].data().body ?? '');
+    assert(dutyBody.includes('الدفعة الحالية'), 'التنبيه مش فيه نطاق التكليف');
+    return `تنبيه نوتة للخادم (${noteNotes.size}) · تنبيه تكليف للمكلف (${dutyNotes.size})`;
+  });
+
   await step(12.96, 'التأجيل والانقطاع والعودة (§4.5): طلب → قرار → تغيّر الحالة، ومفيش حذف', async () => {
     await signIn('amin');
     const actor = { uid: uids.amin, name: 'مينا فايز' };

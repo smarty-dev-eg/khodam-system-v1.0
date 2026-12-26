@@ -1,5 +1,6 @@
 import { addDoc, collection, doc, getDocs, query, serverTimestamp, updateDoc, where } from 'firebase/firestore';
 import { db } from './firebase';
+import { notifyUser } from './notifications';
 
 /**
  * التكليفات والتفويضات (§13).
@@ -179,6 +180,18 @@ export async function createDuty(input: DutyInput, actor: { uid: string; name: s
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
+
+  // المكلف بيتنبه إن عليه مهمة جديدة (§16.2)
+  await notifyUser(
+    {
+      toUserId: input.personUid,
+      title: 'تكليف جديد',
+      body: `${dutyLabel(DUTY_TYPES, input.typeKey)} — ${input.scopeLabel.trim()}`,
+      kind: 'duty',
+      link: '/app/duties',
+    },
+    actor,
+  ).catch(() => undefined);
 }
 
 export async function endDuty(duty: Duty, reason: string, actor: { uid: string; name: string }): Promise<void> {
