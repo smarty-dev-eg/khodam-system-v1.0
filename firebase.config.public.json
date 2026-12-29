@@ -1,0 +1,8 @@
+{
+  "VITE_FIREBASE_API_KEY": "AIzaSyA8gkk4NqhohhGUbeZEsJP4PBfnv0pm0nU",
+  "VITE_FIREBASE_AUTH_DOMAIN": "khodam-system-2027.firebaseapp.com",
+  "VITE_FIREBASE_PROJECT_ID": "khodam-system-2027",
+  "VITE_FIREBASE_STORAGE_BUCKET": "khodam-system-2027.firebasestorage.app",
+  "VITE_FIREBASE_MESSAGING_SENDER_ID": "167062223719",
+  "VITE_FIREBASE_APP_ID": "1:167062223719:web:8e735774a626357b62cdc2"
+}

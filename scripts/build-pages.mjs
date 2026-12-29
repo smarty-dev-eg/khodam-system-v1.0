@@ -9,7 +9,7 @@
  * يكتب فوقها قالب التطوير اللي بيشير لـ/src/main.tsx.
  */
 import { execFileSync } from 'node:child_process';
-import { cpSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { cpSync, existsSync, mkdirSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const root = process.cwd();
@@ -20,6 +20,20 @@ execFileSync('npx', ['vite', 'build'], { stdio: 'inherit', cwd: root });
 
 if (!existsSync(join(dist, 'app.html'))) {
   console.error('البناء مطلعش dist/app.html — وقف.');
+  process.exit(1);
+}
+
+// حرس: لو الحزمة طلعت من غير إعدادات Firebase، البناء بيفشل بدل ما ينشر موقع ميت.
+// الإعدادات عامة ومرفوعة في firebase.config.public.json، فمفيش سبب إنها تغيب.
+const publicConfig = JSON.parse(readFileSync(join(root, 'firebase.config.public.json'), 'utf8'));
+const apiKey = publicConfig.VITE_FIREBASE_API_KEY;
+const assetsDir = join(dist, 'assets');
+const bundle = readdirSync(assetsDir)
+  .filter((f) => f.endsWith('.js'))
+  .map((f) => readFileSync(join(assetsDir, f), 'utf8'))
+  .join('\n');
+if (!apiKey || !bundle.includes(apiKey)) {
+  console.error('الحزمة من غير إعدادات Firebase — البناء وقف. راجع firebase.config.public.json.');
   process.exit(1);
 }
 
