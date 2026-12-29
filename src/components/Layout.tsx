@@ -14,6 +14,8 @@ interface NavItem {
   short?: string;
   icon: IconName;
   end?: boolean;
+  /** بنود فرعية بتفتح تحت البند (شجرة الدارسون مثلًا) */
+  children?: NavItem[];
 }
 
 /**
@@ -67,101 +69,143 @@ export default function Layout() {
     );
   }
 
-  const daily: NavItem[] = [
-    { to: '/app', label: 'الرئيسية', icon: 'home', end: true },
-    ...(can.manageStudents(profile.role)
-      ? [{ to: '/app/students', label: 'الدارسين', icon: 'users' as const }]
+  const isStudent = profile.role === 'student';
+  const staff = !isStudent;
+  const leadership = ['amin', 'priest'].includes(profile.role);
+
+  // شجرة «الدارسون» — نفس ترتيب القايمة اللي بعتها صاحب الخدمة
+  const studentsTree: NavItem[] = [
+    { to: '/app/students', label: 'بيانات الدارسين', icon: 'users' },
+    ...(profile.role !== 'student'
+      ? [{ to: '/app/attendance', label: 'الحضور', icon: 'check' as const }]
       : []),
-    ...(['amin', 'priest', 'developer'].includes(profile.role)
-      ? [{ to: '/app/batches', label: 'الدفعات والمجموعات', short: 'الدفعات', icon: 'layers' as const }]
-      : []),
-    ...(can.reviewApplications(profile.role)
-      ? [{ to: '/app/applications', label: 'طلبات الالتحاق', icon: 'inbox' as const }]
-      : []),
-    ...(can.recordAttendance(profile.role)
-      ? [{ to: '/app/attendance', label: 'حضور السبت', icon: 'check' as const },
-        { to: '/app/followup', label: 'المتابعة', icon: 'target' as const }]
-      : []),
-    ...(profile.role === 'student'
-      ? [
-          { to: '/app/my', label: 'ملفي الدراسي', icon: 'chart' as const },
-          { to: '/app/my-attendance', label: 'حضوري', icon: 'check' as const },
-          { to: '/app/path', label: 'المسار الدراسي', icon: 'layers' as const },
-          { to: '/app/note', label: 'النوتة الروحية', icon: 'book' as const },
-        ]
-      : []),
-    ...(can.recordCoursework(profile.role) || profile.role === 'student'
+    ...(can.recordCoursework(profile.role)
       ? [{ to: '/app/coursework', label: 'أعمال السنة', icon: 'chart' as const }]
       : []),
-    ...(can.recordExams(profile.role) || profile.role === 'priest'
-      ? [{ to: '/app/exams', label: 'درجات الامتحانات', icon: 'clipboard' as const }]
+    ...(profile.role !== 'student'
+      ? [{ to: '/app/review', label: 'النوتة الروحية', icon: 'book' as const }]
       : []),
-    ...(['servant', 'amin', 'assistant', 'priest', 'developer'].includes(profile.role)
-      ? [{ to: '/app/makeup', label: 'امتحانات التخلفات', icon: 'refresh' as const }]
+    ...(can.recordExams(profile.role) || profile.role === 'priest'
+      ? [{ to: '/app/exams', label: 'الامتحانات', icon: 'clipboard' as const }]
       : []),
     ...(can.viewResults(profile.role)
-      ? [{ to: '/app/result', label: 'النتيجة والأهلية', icon: 'chart' as const }]
+      ? [{ to: '/app/result', label: 'أداء الترم', icon: 'chart' as const }]
       : []),
     ...(profile.role !== 'student'
-      ? [{ to: '/app/schedule', label: 'جدول الامتحانات', icon: 'calendar' as const }]
-      : [{ to: '/app/schedule', label: 'جدول امتحاناتي', icon: 'calendar' as const }]),
-    { to: '/app/corrections', label: 'مركز الطلبات', icon: 'inbox' as const },
-    { to: '/app/notifications', label: 'الإشعارات', icon: 'bell' as const },
-    ...(profile.role !== 'student'
-      ? [{ to: '/app/account', label: 'حسابي وتكليفاتي', icon: 'user' as const }]
+      ? [{ to: '/app/followup', label: 'الأداء الأكاديمي والروحي', icon: 'target' as const }]
       : []),
-    ...(['amin', 'priest'].includes(profile.role)
-      ? [{ to: '/app/duties', label: 'التكليفات والتفويضات', icon: 'users' as const }]
+    ...(can.viewResults(profile.role)
+      ? [{ to: '/app/approvals', label: 'النتائج والحالات الاستثنائية', icon: 'target' as const }]
       : []),
-    ...(['amin', 'priest', 'developer'].includes(profile.role)
-      ? [{ to: '/app/import', label: 'استيراد البيانات', icon: 'folder' as const }]
+    { to: '/app/schedule', label: 'جدول الامتحانات', icon: 'calendar' },
+    ...(profile.role !== 'student' && profile.role !== 'developer'
+      ? [{ to: '/app/makeup', label: 'امتحانات التخلفات', icon: 'refresh' as const }]
       : []),
-    ...(['amin', 'priest'].includes(profile.role)
-      ? [{ to: '/app/approvals', label: 'مركز الاعتماد', icon: 'target' as const }]
-      : []),
-    ...(profile.role !== 'student'
-      ? [{ to: '/app/reports', label: 'التقارير', icon: 'chart' as const }]
-      : []),
-    ...(['amin', 'priest'].includes(profile.role)
-      ? [{ to: '/app/attempts', label: 'المحاولات', icon: 'layers' as const }]
-      : []),
-    ...(['amin', 'priest'].includes(profile.role)
-      ? [{ to: '/app/graduation', label: 'التخرج', icon: 'cap' as const }]
+    { to: '/app/assignments', label: 'التحضيرات والواجبات', icon: 'clipboard' },
+    { to: '/app/competitions', label: 'مسابقات المنهج', icon: 'target' },
+    ...(leadership
+      ? [
+          { to: '/app/attempts', label: 'المحاولات', icon: 'layers' as const },
+          { to: '/app/graduation', label: 'التخرج', icon: 'cap' as const },
+        ]
       : []),
     ...(['amin', 'assistant', 'priest', 'developer'].includes(profile.role)
       ? [{ to: '/app/leaves', label: 'التأجيل والانقطاع', icon: 'calendar' as const }]
       : []),
-    { to: '/app/assignments', label: 'التحضيرات والواجبات', icon: 'clipboard' as const },
-    { to: '/app/competitions', label: 'مسابقات المنهج', icon: 'target' as const },
-    ...(profile.role !== 'student'
-      ? [{ to: '/app/archive', label: 'الأرشيف', icon: 'folder' as const }]
+  ];
+
+  // الخدام: السجل والأدوار والحسابات والدفعات
+  const servantsTree: NavItem[] = [
+    { to: '/app/servants', label: 'سجل الخدام', icon: 'users' },
+    ...(profile.role === 'priest' || profile.role === 'developer'
+      ? [{ to: '/app/roles', label: 'الأدوار والصلاحيات', icon: 'lock' as const }]
       : []),
-    ...(can.reviewNotes(profile.role)
-      ? [{ to: '/app/review', label: 'مراجعة النوتة', icon: 'search' as const }]
+    ...(can.manageAccounts(profile.role)
+      ? [{ to: '/app/accounts', label: 'إدارة الحسابات', icon: 'user' as const }]
+      : []),
+    ...(['amin', 'priest', 'developer'].includes(profile.role)
+      ? [{ to: '/app/batches', label: 'الدفعات والمجموعات', icon: 'layers' as const }]
       : []),
   ];
 
-  const admin: NavItem[] = can.editSettings(profile.role)
-    ? [
-        ...(can.editSettings(profile.role)
-          ? [{ to: '/app/servants', label: 'الخدام والمسؤولون', icon: 'users' as const }]
-          : []),
-        ...(profile.role === 'priest' || profile.role === 'developer'
-          ? [{ to: '/app/roles', label: 'الأدوار والصلاحيات', icon: 'lock' as const }]
-          : []),
-        ...(can.manageAccounts(profile.role)
-          ? [{ to: '/app/accounts', label: 'إدارة الحسابات', icon: 'user' as const }]
-          : []),
-        ...(['amin', 'priest', 'developer'].includes(profile.role)
-          ? [{ to: '/app/decisions', label: 'سجل القرارات', icon: 'clipboard' as const }]
-          : []),
-        { to: '/app/setup', label: 'تهيئة النظام', icon: 'layers' as const },
-        { to: '/app/backup', label: 'النسخ الاحتياطي', icon: 'folder' as const },
-        { to: '/app/settings', label: 'الإعدادات', icon: 'settings' as const },
-      ]
-    : [];
+  // الاعتمادات والمهام
+  const approvalsTree: NavItem[] = [
+    ...(leadership
+      ? [{ to: '/app/duties', label: 'التكليفات والتفويضات', icon: 'users' as const }]
+      : []),
+    ...(leadership
+      ? [{ to: '/app/approvals', label: 'مركز الاعتماد', icon: 'target' as const }]
+      : []),
+    { to: '/app/corrections', label: 'مركز الطلبات', icon: 'inbox' },
+    { to: '/app/notifications', label: 'الإشعارات', icon: 'bell' },
+  ];
 
-  // شريط الموبايل ٥ عناصر بس: المسار الدراسي بيفضل في القايمة الجانبية عشان اللزق.
+  // مركز التقارير
+  const reportsTree: NavItem[] = [
+    { to: '/app/reports', label: 'التقارير', icon: 'chart' },
+    { to: '/app/archive', label: 'الأرشيف', icon: 'folder' },
+    ...(['amin', 'priest', 'developer'].includes(profile.role)
+      ? [{ to: '/app/import', label: 'استيراد البيانات', icon: 'folder' as const }]
+      : []),
+  ];
+
+  // إعدادات النظام
+  const settingsTree: NavItem[] = [
+    { to: '/app/settings', label: 'الإعدادات', icon: 'settings' },
+    { to: '/app/setup', label: 'تهيئة النظام', icon: 'layers' },
+    ...(['priest', 'developer', 'amin'].includes(profile.role)
+      ? [{ to: '/app/backup', label: 'النسخ الاحتياطي', icon: 'folder' as const }]
+      : []),
+    ...(can.reviewApplications(profile.role)
+      ? [{ to: '/app/applications', label: 'طلبات الالتحاق', icon: 'inbox' as const }]
+      : []),
+  ];
+
+  const studentTree: NavItem[] = [
+    { to: '/app/my', label: 'ملفي الدراسي', icon: 'chart' },
+    { to: '/app/my-attendance', label: 'حضوري', icon: 'check' },
+    { to: '/app/path', label: 'المسار الدراسي', icon: 'layers' },
+    { to: '/app/note', label: 'النوتة الروحية', icon: 'book' },
+    { to: '/app/coursework', label: 'أعمال السنة', icon: 'chart' },
+    { to: '/app/exams', label: 'درجاتي', icon: 'clipboard' },
+    { to: '/app/result', label: 'النتيجة والأهلية', icon: 'chart' },
+    { to: '/app/schedule', label: 'جدول امتحاناتي', icon: 'calendar' },
+  ];
+
+  const daily: NavItem[] = isStudent
+    ? [
+        { to: '/app', label: 'لوحة التحكم', icon: 'home', end: true },
+        ...studentTree,
+        { to: '/app/corrections', label: 'مركز الطلبات', icon: 'inbox' as const },
+        { to: '/app/notifications', label: 'الإشعارات', icon: 'bell' as const },
+        { to: '/app/account', label: 'الحساب والإعدادات', icon: 'user' as const },
+        { to: '/app/help', label: 'مركز المساعدة', icon: 'search' as const },
+      ]
+    : [
+        { to: '/app', label: 'لوحة التحكم', icon: 'home', end: true },
+        ...(can.manageStudents(profile.role)
+          ? [{ to: '/app/students', label: 'الدارسون', icon: 'users' as const, children: studentsTree }]
+          : []),
+        ...(can.editSettings(profile.role)
+          ? [{ to: '/app/servants', label: 'الخدام', icon: 'users' as const, children: servantsTree }]
+          : []),
+        { to: '/app/duties', label: 'الاعتمادات والمهام', short: 'المهام', icon: 'users' as const, children: approvalsTree },
+        ...(['amin', 'priest', 'developer'].includes(profile.role)
+          ? [{ to: '/app/decisions', label: 'القرارات المطلوبة', short: 'القرارات', icon: 'clipboard' as const }]
+          : []),
+        ...(staff
+          ? [{ to: '/app/reports', label: 'مركز التقارير', short: 'التقارير', icon: 'chart' as const, children: reportsTree }]
+          : []),
+        ...(can.editSettings(profile.role)
+          ? [{ to: '/app/settings', label: 'إعدادات النظام', short: 'الإعدادات', icon: 'settings' as const, children: settingsTree }]
+          : []),
+        { to: '/app/account', label: 'الحساب والإعدادات', short: 'حسابي', icon: 'user' as const },
+        { to: '/app/help', label: 'مركز المساعدة', short: 'مساعدة', icon: 'search' as const },
+      ];
+
+  // الإدارة بقت بنود فرعية جوه الشجرة، فالقسم السفلي بقى فاضي
+  const admin: NavItem[] = [];
+
   const mobileItems = [...daily, ...admin].filter((i) => i.to !== '/app/path').slice(0, 5);
   const canSearch = can.manageStudents(profile.role);
 
@@ -329,17 +373,34 @@ export default function Layout() {
             <div className="nav-section">
               <div className="nav-title">الخدمة</div>
               {daily.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  end={item.end}
-                  className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
-                >
-                  <span className="icon" aria-hidden="true">
-                    <Icon name={item.icon} size={17} />
-                  </span>
-                  {item.label}
-                </NavLink>
+                <div key={item.to} className="nav-group">
+                  <NavLink
+                    to={item.to}
+                    end={item.end}
+                    className={({ isActive }) => `nav-item${isActive ? ' active' : ''}`}
+                  >
+                    <span className="icon" aria-hidden="true">
+                      <Icon name={item.icon} size={17} />
+                    </span>
+                    {item.label}
+                  </NavLink>
+                  {item.children && item.children.length > 0 && (
+                    <div className="nav-sub">
+                      {item.children.map((child) => (
+                        <NavLink
+                          key={child.to}
+                          to={child.to}
+                          className={({ isActive }) => `nav-item nav-sub-item${isActive ? ' active' : ''}`}
+                        >
+                          <span className="icon" aria-hidden="true">
+                            <Icon name={child.icon} size={15} />
+                          </span>
+                          {child.label}
+                        </NavLink>
+                      ))}
+                    </div>
+                  )}
+                </div>
               ))}
             </div>
 
