@@ -142,12 +142,23 @@ export interface SubjectMark {
 
 export interface ExamSummary {
   rows: SubjectMark[];
-  /** مجموع الدرجات المحصلة والمتاحة للمواد اللي بتدخل في المجموع */
+  /**
+   * المجموع بيتحسب على المواد اللي **اتسجلت** بس.
+   * «الناقص» مايدخلش المتوسط بصفر (INV-05 / RF-EXM-03): المادة اللي ملهاش درجة
+   * بتتشال من البسط والمقام مع بعض، وبتتعلّم `missingCounted` عشان الشاشة تقول
+   * «ناقص» والنتيجة تفضل مسودة.
+   */
   obtained: number;
+  /** مجموع الدرجات العظمى للمواد اللي اتسجلت بس */
   available: number;
   percent: number;
+  /** عدد المواد اللي ليها درجة (كل المواد، داخلة في المجموع أو لأ) */
   entered: number;
   missing: number;
+  /** عدد المواد اللي بتدخل في المجموع ولسه من غير درجة */
+  missingCounted: number;
+  /** عدد المواد اللي بتدخل في المجموع ولها درجة */
+  countedEntered: number;
 }
 
 export function computeExamSummary(exam: ExamSettings, results: ExamResult[]): ExamSummary {
@@ -169,8 +180,9 @@ export function computeExamSummary(exam: ExamSettings, results: ExamResult[]): E
   });
 
   const counted = rows.filter((r) => r.countInTotal);
-  const obtained = counted.reduce((sum, r) => sum + (r.mark ?? 0), 0);
-  const available = counted.reduce((sum, r) => sum + r.maxScore, 0);
+  const countedEntered = counted.filter((r) => r.mark != null);
+  const obtained = countedEntered.reduce((sum, r) => sum + (r.mark as number), 0);
+  const available = countedEntered.reduce((sum, r) => sum + r.maxScore, 0);
   const entered = rows.filter((r) => r.mark != null).length;
 
   return {
@@ -180,5 +192,7 @@ export function computeExamSummary(exam: ExamSettings, results: ExamResult[]): E
     percent: available > 0 ? Math.round((obtained / available) * 10000) / 100 : 0,
     entered,
     missing: rows.length - entered,
+    missingCounted: counted.length - countedEntered.length,
+    countedEntered: countedEntered.length,
   };
 }

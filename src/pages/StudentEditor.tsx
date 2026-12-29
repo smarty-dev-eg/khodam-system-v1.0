@@ -12,8 +12,11 @@ import {
 } from '../lib/data';
 import { previewStudentCode } from '../lib/codes';
 import { bookOptionsFor, listBooks } from '../lib/examSchedule';
+import { createEnrollment, updateEnrollment, EnrollmentExistsError } from '../lib/enrollments';
+import { listTerms } from '../lib/data';
 import { withdrawAttemptsForStudent } from '../lib/attempts';
 import { useSettings } from '../lib/settings';
+import { todayISO } from '../lib/dates';
 import { summarizeAttendance } from '../lib/attendance';
 import { standingFor, STANDING_CLASS, STANDING_LABEL } from '../lib/absence';
 import { useToast } from '../components/Toast';
@@ -70,6 +73,9 @@ export default function StudentEditor() {
   const toast = useToast();
 
   const [batches, setBatches] = useState<Batch[]>([]);
+  // تسجيل الترم (RF-STU-02/03): الكتاب بيتحفظ على التسجيل مش على ملف الدارس.
+  const [activeTermId, setActiveTermId] = useState('');
+  const [bookRows, setBookRows] = useState<{ id: string; title: string }[]>([]);
   const [servants, setServants] = useState<{ uid: string; name: string; email: string }[]>([]);
   const [servantIds, setServantIds] = useState<string[]>([]);
   const [attendance, setAttendance] = useState<AttendanceRecord[]>([]);
@@ -97,11 +103,57 @@ export default function StudentEditor() {
   };
   const v = (key: string) => String(form[key] ?? '');
 
+  /**
+   * تسجيل الترم: واحد لكل دارس في الترم (RF-STU-02)، والكتاب من التسجيل
+   * مش من الدفعة (RF-STU-03). لو التسجيل موجود بيتحدّث، ما بيتكررش.
+   */
+  const syncEnrollment = async (
+    student: { id: string; name: string; batchId: string; group?: string },
+    bookTitle: string,
+  ) => {
+    if (!profile || !activeTermId || !bookTitle) return;
+    const book = bookRows.find((b) => b.title === bookTitle) ?? bookRows[0];
+    if (!book) return;
+    const actor = { uid: profile.uid, name: profile.name };
+    try {
+      await createEnrollment(
+        {
+          student: { id: student.id, name: student.name, batchId: student.batchId, group: student.group },
+          termId: activeTermId,
+          bookId: book.id,
+          bookTitle: book.title,
+          startDate: todayISO(),
+        },
+        actor,
+      );
+    } catch (e) {
+      if (!(e instanceof EnrollmentExistsError)) throw e;
+      await updateEnrollment(student.id, activeTermId, {
+        bookId: book.id,
+        bookTitle: book.title,
+        batchId: student.batchId,
+        ...(student.group ? { group: student.group } : {}),
+      });
+    }
+  };
+
   useEffect(() => {
     listServants().then(setServants).catch(() => undefined);
     listBatches().then(setBatches).catch(() => undefined);
     listBooks()
-      .then((rows) => setBookOptions(rows.map((b) => b.title).filter(Boolean)))
+      .then((rows) => {
+        setBookOptions(rows.map((b) => b.title).filter(Boolean));
+        setBookRows(rows.map((b) => ({ id: b.id, title: b.title })).filter((b) => b.title));
+      })
+      .catch(() => undefined);
+    listTerms()
+      .then((terms) => {
+        const today = new Date().toISOString().slice(0, 10);
+        const active =
+          terms.find((t) => t.startDate <= today && today <= t.endDate) ??
+          terms.slice().sort((a, b) => b.startDate.localeCompare(a.startDate))[0];
+        setActiveTermId(active?.id ?? '');
+      })
       .catch(() => undefined);
     // المجموعات مش معرّفة في الإعدادات لسه، فالاقتراحات بتيجي من المجموعات المستخدمة فعلًا
     listStudents()
@@ -280,6 +332,11 @@ export default function StudentEditor() {
           { uid: profile.uid, name: profile.name },
         );
         setSavedCode(created.code);
+        // تسجيل الترم: بيتعمل مع إنشاء الملف، والكتاب بيتحفظ على التسجيل
+        await syncEnrollment(
+          { id: created.id, name: created.name, batchId: created.batchId, group: created.group },
+          created.khodamBook ?? v('khodamBook'),
+        ).catch(() => undefined);
         setSaved(
           `اتضاف ${created.name} بكود ${created.code} — والكود ده هو كلمة السر الأولية للدارس. سلّمهوله.`,
         );
@@ -287,6 +344,11 @@ export default function StudentEditor() {
         navigate(`/app/students/${created.id}`, { replace: true });
       } else if (id) {
         await updateStudent(id, { ...extra, name: v('name').trim(), email: v('email').trim(), phone: v('phone').trim(), servantIds }, profile.uid);
+        // الكتاب/المجموعة على التسجيل يتزامنوا مع الملف في التعديل
+        await syncEnrollment(
+          { id, name: v('name').trim(), batchId: v('batchId'), group: v('group') },
+          v('khodamBook'),
+        ).catch(() => undefined);
         // لو الدارس بقى «منسحب»، محاولاته المفتوحة بتنسحب معاه.
         if (extra.status === 'withdrawn') {
           await withdrawAttemptsForStudent(id).catch(() => undefined);

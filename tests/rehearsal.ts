@@ -57,6 +57,11 @@ import {
 import { listCourseworkForStudent } from '../src/lib/coursework';
 import { listAttendanceForStudent } from '../src/lib/data';
 import { followupRows } from '../src/lib/followup';
+import {
+  createEnrollment,
+  bookOfStudent,
+  EnrollmentExistsError,
+} from '../src/lib/enrollments';
 import { listExamResultsForStudent } from '../src/lib/exams';
 import { BASE_BOOKS, BASE_SETTINGS } from '../src/lib/setupData';
 import { saveCourseworkScore } from '../src/lib/coursework';
@@ -69,8 +74,8 @@ import {
   submitResults,
 } from '../src/lib/resultCycle';
 import { evaluateTerm, missingNoteMonths } from '../src/lib/eligibility';
-import { listCourseworkForTerm } from '../src/lib/coursework';
-import { listExamResultsForTerm, resolveExamSettings } from '../src/lib/exams';
+import { listCourseworkForTerm, computeCoursework } from '../src/lib/coursework';
+import { listExamResultsForTerm, resolveExamSettings, computeExamSummary } from '../src/lib/exams';
 import { listAttemptsForStudent } from '../src/lib/attempts';
 import { convertApplication, submitApplication, trackApplication } from '../src/lib/applications';
 import { writeExamMark } from '../src/lib/markRequests';
@@ -246,6 +251,65 @@ async function main() {
     assert(after?.state === 'converted', `حالة الطلب بعد التحويل ${after?.state}`);
     const attempts = await listAttemptsForStudent(conv.studentId);
     return `ملف ${conv.code} · حساب دخول: ${conv.loginCreated ? 'اتعمل' : 'لأ'} · محاولة أولى: ${attempts.length}`;
+  });
+
+  // ---------- ٤ج) تسجيل الترم وحماية السجلات (v2 Phase A) ----------
+  await step(4.7, 'تسجيل الترم: واحد لكل دارس في الترم والكتاب من التسجيل (RF-STU-02/03)', async () => {
+    await signIn('amin');
+    const actor = { uid: uids.amin, name: 'مينا فايز' };
+    const books = await listBooks();
+    const first = created[0];
+    const st = (await getStudent(first.id))!;
+    const enrollment = await createEnrollment(
+      {
+        student: { id: st.id, name: st.name, batchId: st.batchId, group: st.group },
+        termId: '2026-T1',
+        bookId: books[0].id,
+        bookTitle: books[0].title,
+        startDate: '2026-07-01',
+      },
+      actor,
+    );
+    assert(enrollment.bookTitle === books[0].title, 'الكتاب مش متسجل على التسجيل');
+
+    // تسجيل تاني لنفس الدارس في نفس الترم — لازم يترفض برمز واضح
+    let dupCode = '';
+    try {
+      await createEnrollment(
+        {
+          student: { id: st.id, name: st.name, batchId: st.batchId, group: st.group },
+          termId: '2026-T1',
+          bookId: books[1].id,
+          bookTitle: books[1].title,
+          startDate: '2026-07-01',
+        },
+        actor,
+      );
+    } catch (e) {
+      dupCode = (e as { code?: string }).code ?? (e as Error).message;
+    }
+    assert(dupCode === 'ENROLLMENT_EXISTS', `التسجيل المكرر ما اترفضش بالرمز الصح: ${dupCode}`);
+
+    // تغيير دفعة الزميل ما بيغيّرش كتاب الدارس
+    const before = await bookOfStudent(st, '2026-T1');
+    await updateStudent(st.id, { batchId: st.batchId }, actor.uid);
+    const after = await bookOfStudent(st, '2026-T1');
+    assert(before.bookTitle === after.bookTitle && after.fromEnrollment, 'الكتاب اتغير مع الدفعة');
+    return `تسجيل ${enrollment.id} · كتاب ${enrollment.bookTitle} · التكرار اترفض بـ${dupCode}`;
+  });
+
+  await step(4.8, 'INV-20: حذف دارس له سجلات مرفوض عند حدود البيانات', async () => {
+    await signIn('developer');
+    let denied = false;
+    try {
+      await deleteDoc(doc(db, 'students', created[0].id));
+    } catch {
+      denied = true;
+    }
+    assert(denied, 'المسؤول التقني قدر يحذف ملف دارس — INV-20 مكسور');
+    const still = await getStudent(created[0].id);
+    assert(Boolean(still), 'ملف الدارس اختفى');
+    return 'الحذف اترفض والملف باقي — الأرشفة هي الطريق';
   });
 
   // ---------- ٥) خفض حد الغياب ----------
@@ -1559,6 +1623,36 @@ async function main() {
 
   // ---------- ١٣) إرسال النتائج ----------
   let cycleId = '';
+  await step(12.92, 'INV-05 وINV-16: الناقص مش صفر، وسقف أعمال السنة ١٠٠٪', async () => {
+    // مادة واحدة مسجلة ٨٠ من ١٠٠، والتانية لسه ناقصة → المتوسط ٨٠ مش ٤٠
+    const exam = resolveExamSettings(settings);
+    const subjects = exam.subjects.slice(0, 2);
+    const partial = computeExamSummary(
+      { ...exam, subjects: subjects.map((s) => ({ ...s, maxScore: 100, countInTotal: true })) },
+      [{ subjectKey: subjects[0].key, mark: 80 } as never],
+    );
+    assert(partial.percent === 80, `نسبة الناقص بتحسب صفر: ${partial.percent}`);
+    assert(partial.missingCounted === 1, 'المادة الناقصة مش متعلّمة');
+    assert(partial.available === 100, `المقام اتوسّع للمادة الناقصة: ${partial.available}`);
+
+    // خمسة بنود كاملة + بونص ٢٠ → خام ١٢٠، معتمد ١٠٠
+    const scores = settings.work.components.map((c) => ({
+      componentKey: c.key,
+      studentId: 'x',
+      termId: '2026-T1',
+      score: c.maxScore,
+      maxScore: c.maxScore,
+      weightPercent: c.weightPercent,
+      bonus: 20,
+      deduction: 0,
+    })) as never;
+    const work = computeCoursework(settings, scores);
+    assert(work.raw > 100, `الخام مش بيبان فوق ١٠٠: ${work.raw}`);
+    assert(work.final === 100, `السقف مش ١٠٠: ${work.final}`);
+    assert(work.capped === true, 'السقف مش متعلّم');
+    return `ناقص: نسبة ${partial.percent}٪ على مقام ${partial.available} · خام ${work.raw}٪ → معتمد ${work.final}٪`;
+  });
+
   await step(13, 'إرسال مسودة النتائج (أمين)', async () => {
     await signIn('amin');
     const cycles = await listResultCyclesForTerm('2026-T1');
@@ -1631,42 +1725,16 @@ async function main() {
     const ids = new Set(testOnes.map((s) => s.id));
     const names = testOnes.map((s) => s.name);
     assert(ids.size >= 4, `الدارسين التجريبيين ${ids.size} مش ٤`);
+    // v2 / INV-20: السجلات ما بتتحذفش. التنضيف بقى **أرشفة**: الدارسين التجريبيين
+    // بيتحولوا لـ«منسحب»، وبنسيب سجلاتهم (وده المطلوب — مفيش حذف لكيان له سجلات).
     let removed = 0;
-    const byStudent = [
-      'attendance',
-      'spiritualNotes',
-      'workScores',
-      'examResults',
-      'attempts',
-      'corrections',
-      'studentLeaves',
-      'makeupSittings',
-      'makeupResults',
-      'graduations',
-    ];
-    for (const name of byStudent) {
-      const snap = await getDocs(collection(db, name));
-      for (const d of snap.docs) {
-        if (ids.has(String(d.data().studentId ?? ''))) {
-          await deleteDoc(d.ref);
-          removed++;
-        }
-      }
-    }
-    const apps = await getDocs(collection(db, 'applications'));
-    for (const d of apps.docs) {
-      const data = d.data();
-      const hit = ids.has(String(data.studentId ?? '')) ||
-        Object.values(data).some((v) => typeof v === 'string' && names.some((n) => v.includes(n)));
-      if (hit) {
-        await deleteDoc(d.ref);
-        removed++;
-      }
-    }
+    await signIn('priest');
     for (const id of ids) {
-      await deleteDoc(doc(db, 'students', id));
-      removed++;
+      await updateStudent(id, { status: 'withdrawn' }, uids.priest);
     }
+    // اللي مسموح يتحذف فعلًا: حجوزات الأكواد، وحسابات الدخول، والإشعارات
+    // (حساب الدخول مش سجل أكاديمي — والحذف للأب أو للمسؤول التقني حسب القاعدة)
+    await signIn('developer');
     for (const name of ['codes', 'users']) {
       const snap = await getDocs(collection(db, name));
       for (const d of snap.docs) {
@@ -1685,14 +1753,10 @@ async function main() {
         removed++;
       }
     }
-    const resSnap = await getDocs(collection(db, 'termResults'));
-    for (const d of resSnap.docs) {
-      await deleteDoc(d.ref);
-      removed++;
-    }
     const studentsLeft = await listStudents();
     const s = await loadSettings();
-    assert(studentsLeft.length === 0, `فضل ${studentsLeft.length} دارس في القايمة`);
+    const stillActive = studentsLeft.filter((x) => ids.has(x.id) && x.status !== 'withdrawn');
+    assert(stillActive.length === 0, `فضل ${stillActive.length} دارس تجربة مش مؤرشف`);
     assert(
       s.absenceLimits.scattered === BASE_SETTINGS.absenceLimits.scattered &&
         s.absenceLimits.consecutive === BASE_SETTINGS.absenceLimits.consecutive,
@@ -1702,7 +1766,7 @@ async function main() {
       names.some((n) => String(d.data().body ?? '').includes(n)),
     );
     assert(notesLeft.length === 0, `فضل ${notesLeft.length} تنبيه فيه اسم اختبار`);
-    return `اتمسح ${removed} مستند · الدارسين 0 · حدود الغياب ${s.absenceLimits.scattered}/${s.absenceLimits.consecutive}`;
+    return `اتأرشف ${ids.size} دارس · اتمسح ${removed} مستند مسموح · حدود الغياب ${s.absenceLimits.scattered}/${s.absenceLimits.consecutive}`;
   });
 
   console.log('\n===== ملخص التمرين =====');

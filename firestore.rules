@@ -130,7 +130,18 @@ service cloud.firestore {
         request.resource.data.code == resource.data.code; // الكود ثابت
       // المسح لمسؤول النظام بس: للدارس اللي اتضاف بالغلط أو دارس تجربة.
       // الأرشفة (status) هي الطريق العادي لسحب دارس، والمسح بيمسح ملفه مش سجلاته.
-      allow delete: if isRole('developer');
+      allow delete: if false; // INV-20: مفيش حذف لملف دارس — الأرشفة (status) هي الطريق
+    }
+
+    // ---------------- تسجيل الترم (RF-STU-02 / RF-STU-03) ----------------
+    // تسجيل واحد لكل دارس في الترم، والكتاب بيتقرأ من التسجيل.
+    // التكرار مستحيل لأن المعرّف نفسه `studentId_termId` — والكتابة للقيادة بس.
+    match /enrollments/{id} {
+      allow read: if isLeadership() || isRole('assistant') ||
+        (isRole('servant') && canReadStudent(resource.data.studentId)) ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create, update: if isLeadership();
+      allow delete: if false;
     }
 
     match /codes/{code} {
@@ -155,7 +166,7 @@ service cloud.firestore {
         request.resource.data.note.size() >= 4 &&
         request.resource.data.approvedBy == request.auth.uid;
       allow update: if false;
-      allow delete: if isRole('developer') || isRole('priest');
+      allow delete: if false; // INV-20: سجل التخرج مرجع دائم
     }
 
     // ---------------- سريان السياسات ----------------
@@ -168,7 +179,7 @@ service cloud.firestore {
         request.resource.data.reason.size() >= 6 &&
         request.resource.data.effectiveFrom is string;
       allow update: if false;
-      allow delete: if isRole('developer');
+      allow delete: if false; // INV-20: إصدار السياسة مايتحذفش
     }
 
     // ---------------- امتحانات التخلفات ----------------
@@ -177,13 +188,13 @@ service cloud.firestore {
     match /makeupSittings/{id} {
       allow read: if isServant();
       allow create, update: if isRole('amin') || isRole('priest');
-      allow delete: if isRole('developer') || isRole('priest');
+      allow delete: if false; // INV-20: سجل تخلف أكاديمي
     }
 
     match /makeupResults/{id} {
       allow read: if isServant();
       allow create, update: if isRole('amin') || isRole('priest');
-      allow delete: if isRole('developer') || isRole('priest');
+      allow delete: if false; // INV-20: درجة التخلف مرجع أكاديمي
     }
 
     // ---------------- مركز الطلبات (التصحيح والتظلمات) ----------------
@@ -200,7 +211,7 @@ service cloud.firestore {
         request.resource.data.target is string &&
         request.resource.data.target.size() >= 3;
       allow update: if isStaff() && !isRole('developer');
-      allow delete: if isRole('developer');
+      allow delete: if false; // INV-20: طلب التصحيح سجل موثق
     }
 
     // ---------------- سجل التأجيل والانقطاع والعودة ----------------
@@ -214,7 +225,7 @@ service cloud.firestore {
         request.resource.data.reason is string &&
         request.resource.data.reason.size() >= 4;
       allow update: if isStaff() && !isRole('developer');
-      allow delete: if isRole('developer');
+      allow delete: if false; // INV-20: التأجيل والانقطاع سجل
     }
 
     // ---------------- المحاولات ----------------
@@ -224,7 +235,7 @@ service cloud.firestore {
       allow read: if isServant() ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
       allow create, update: if isRole('amin') || isRole('priest');
-      allow delete: if isRole('developer') || isRole('priest');
+      allow delete: if false; // INV-20: المحاولة سجل أكاديمي
     }
 
     // ---------------- الدفعات والمنهج ----------------
@@ -266,7 +277,7 @@ service cloud.firestore {
       // مستند الحصة مافيهوش بيانات شخصية: دفعة وتاريخ ومحاضرات.
       allow read: if isServant() || isRole('student');
       allow create, update: if isServant();
-      allow delete: if isRole('developer');
+      allow delete: if false; // INV-20: الجلسة ليها حضور — تُلغى (status) مش تتحذف
     }
 
     match /attendance/{recordId} {
@@ -281,7 +292,7 @@ service cloud.firestore {
         request.resource.data.studentId == resource.data.studentId;
       allow update: if isLeadership() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['servantIds', 'batchId']);
-      allow delete: if isRole('developer') || isRole('priest');
+      allow delete: if false; // INV-20: صف الحضور سجل أكاديمي
     }
 
     // ---------------- النوتة الروحية ----------------
@@ -302,7 +313,7 @@ service cloud.firestore {
         || isLeadership() || servantAssigned(request.resource.data.studentId);
       allow update: if isLeadership() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['servantIds', 'batchId']);
-      allow delete: if isRole('developer');
+      allow delete: if false; // INV-20: النوتة سجل روحي
     }
 
     // ---------------- أعمال السنة ----------------
@@ -323,7 +334,7 @@ service cloud.firestore {
         request.resource.data.recordedBy == request.auth.uid;
       allow update: if isLeadership() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['servantIds', 'batchId']);
-      allow delete: if isRole('developer');
+      allow delete: if false; // INV-20: درجة أعمال السنة سجل أكاديمي
     }
 
     match /workSchedule/{id} {
@@ -372,7 +383,7 @@ service cloud.firestore {
         request.resource.data.applicant.phone.size() <= 20 &&
         request.resource.data.history.size() == 3;
       allow update: if isStaff();
-      allow delete: if isRole('developer');
+      allow delete: if false; // RF-ADM-04: الطلب مايتحذفش — الإلغاء حالة
     }
 
     // نتائج الترم بدورة اعتماد: الأمين بيبعت مسودة، والأب الكاهن بيعتمدها،
@@ -399,7 +410,7 @@ service cloud.firestore {
          request.resource.data.batchId == resource.data.batchId &&
          request.resource.data.submittedBy == resource.data.submittedBy)
       );
-      allow delete: if isRole('developer') || isRole('priest');
+      allow delete: if false; // INV-20: نسخة النتيجة سجل معتمد
     }
 
     // درجة المادة = درجة الامتحان بس. نفس شكل workScores: القيادة والمساعد
@@ -418,7 +429,7 @@ service cloud.firestore {
         request.resource.data.recordedBy == request.auth.uid;
       allow update: if isLeadership() &&
         request.resource.data.diff(resource.data).affectedKeys().hasOnly(['servantIds', 'batchId']);
-      allow delete: if isRole('developer');
+      allow delete: if false; // INV-20: درجة المادة سجل أكاديمي
     }
 
     // ---------------- طلبات تعديل درجات الامتحانات ----------------
@@ -496,7 +507,7 @@ service cloud.firestore {
       allow read: if isStaff() || isServant() ||
         (isRole('student') && resource.data.studentId == profile().linkedId);
       allow write: if isStaff() || isServant();
-      allow delete: if isRole('developer');
+      allow delete: if false; // INV-20: نتيجة المسابقة سجل أكاديمي
     }
 
     // ---------------- التحضيرات والواجبات والأبحاث (§9.4) ----------------
@@ -521,7 +532,7 @@ service cloud.firestore {
           resource.data.score == null &&
           request.resource.data.score == null &&
           request.resource.data.status != 'graded');
-      allow delete: if isRole('developer');
+      allow delete: if false; // INV-20: تسليم التكليف سجل أكاديمي
     }
 
     match /notifications/{id} {

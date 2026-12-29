@@ -21,6 +21,8 @@ export interface StudentTermState {
   courseworkEntered: number;
   examPercent: number | null;
   examEntered: number;
+  /** عدد المواد اللي بتدخل في المجموع ولسه من غير درجة (ناقص، مش صفر) */
+  examMissingCounted: number;
   eligible: boolean;
   reasons: string[];
   result: TermResult;
@@ -46,6 +48,39 @@ export interface EvaluateInput {
  * شهور الترم اللي عدّت من غير نوتة خالص.
  * الشهر الجاري مايتحسبش (لسه ما خلصش)، والشهور اللي قبل بداية الترم مايتحسبوش.
  * القاعدة المتفرقة: أي شهر من غير نوتة بيتحسب، مش لازم يكونوا ورا بعض.
+ */
+/**
+ * عدد الشهور **المتتالية** اللي فاتت من غير نوتة، آخرها الشهر اللي قبل الجاري.
+ * RF-SPN-11: ثلاثة شهور متتالية بلا تسليم تمنع دخول الامتحان، والعدد من الإعدادات.
+ * الشهر الجاري مايتحسبش (لسه ما خلصش)، والشهور قبل بداية الترم مايتحسبوش.
+ */
+export function consecutiveMissingNoteMonths(
+  noteDates: string[],
+  termStart: string,
+  today: string,
+): number {
+  const start = new Date(`${termStart.slice(0, 10)}T00:00:00`);
+  const now = new Date(`${today.slice(0, 10)}T00:00:00`);
+  if (Number.isNaN(start.getTime()) || Number.isNaN(now.getTime())) return 0;
+  const has = new Set(noteDates.map((d) => d.slice(0, 7)));
+  const months: string[] = [];
+  const cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+  const stop = new Date(now.getFullYear(), now.getMonth(), 1);
+  while (cursor < stop) {
+    months.push(`${cursor.getFullYear()}-${String(cursor.getMonth() + 1).padStart(2, '0')}`);
+    cursor.setMonth(cursor.getMonth() + 1);
+  }
+  let run = 0;
+  for (let i = months.length - 1; i >= 0; i--) {
+    if (has.has(months[i])) break;
+    run += 1;
+  }
+  return run;
+}
+
+/**
+ * عدد الشهور الناقصة **كلها** (متفرقة أو متتالية) — للعرض والتقارير بس.
+ * القاعدة الحاكمة للحرمان هي `consecutiveMissingNoteMonths`.
  */
 export function missingNoteMonths(noteDates: string[], termStart: string, today: string): number {
   const start = new Date(`${termStart.slice(0, 10)}T00:00:00`);
@@ -82,13 +117,14 @@ export function evaluateTerm(input: EvaluateInput): StudentTermState[] {
     const ownExam = examResults.filter((r) => r.studentId === student.id);
     const examSummary = computeExamSummary(exam, ownExam);
     const examPercent = examSummary.entered > 0 ? examSummary.percent : null;
+    const examMissingCounted = examSummary.missingCounted;
 
     const reasons: string[] = [];
 
-    // الحرمان من غير نوتة: القاعدة اللي مكتوبة في الشاشات بقت بتتحسب فعلًا،
-    // وعدد الشهور من الإعدادات مش من الكود.
+    // الحرمان من غير نوتة: ثلاثة شهور **متتالية** بلا نوتة (RF-SPN-11)،
+    // والعدد من إعدادات الأب مش من الكود.
     if (input.notes && input.termStart && input.today) {
-      const missing = missingNoteMonths(
+      const missing = consecutiveMissingNoteMonths(
         input.notes.filter((n) => n.studentId === student.id).map((n) => n.date),
         input.termStart,
         input.today,
@@ -107,8 +143,11 @@ export function evaluateTerm(input: EvaluateInput): StudentTermState[] {
 
     const eligible = reasons.length === 0;
 
+    // درجة ناقصة في مادة داخلة في المجموع: النتيجة تفضل مسودة،
+    // ومش بتتحول لرسوب ولا لنجاح (INV-05 / RF-EXM-03).
     let result: TermResult = 'pending';
     if (examPercent === null) result = 'pending';
+    else if (examMissingCounted > 0) result = 'pending';
     else if (!eligible) result = 'fail';
     else result = examPercent >= exam.passPercent ? 'pass' : 'fail';
 
@@ -119,6 +158,7 @@ export function evaluateTerm(input: EvaluateInput): StudentTermState[] {
       courseworkEntered: work.entered,
       examPercent,
       examEntered: examSummary.entered,
+      examMissingCounted,
       eligible,
       reasons,
       result,

@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { useAuth } from '../lib/auth';
 import { useSettings } from '../lib/settings';
 import { getStudent, listTerms } from '../lib/data';
+import { bookOfStudent } from '../lib/enrollments';
 import { resolveExamSettings } from '../lib/exams';
 import {
   approveSchedule,
@@ -58,16 +59,22 @@ export default function ExamSchedule() {
     }).catch(() => undefined);
   }, []);
 
-  // الدارس بيشوف كتابه هو: بنجيب كتابه من ملفه
+  // الدارس بيشوف كتابه هو — من تسجيله في الترم (RF-STU-03)، والحقل القديم fallback
   useEffect(() => {
     if (!isStudent || !profile?.linkedId || books.length === 0) return;
+    const term = termId || '';
     getStudent(profile.linkedId)
-      .then((st) => {
-        const match = books.find((b) => b.title === st?.khodamBook);
+      .then(async (st) => {
+        if (!st) return;
+        const fromEnrollment = term
+          ? await bookOfStudent(st, term).catch(() => null)
+          : null;
+        const title = fromEnrollment?.bookTitle || st.khodamBook;
+        const match = books.find((b) => b.title === title);
         if (match) setBookId(match.id);
       })
       .catch(() => undefined);
-  }, [isStudent, profile?.linkedId, books]);
+  }, [isStudent, profile?.linkedId, books, termId]);
 
   useEffect(() => {
     if (!termId) return;

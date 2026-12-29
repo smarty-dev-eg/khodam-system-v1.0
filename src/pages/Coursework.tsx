@@ -358,6 +358,11 @@ export default function Coursework() {
                         <div className="bar" aria-hidden="true">
                           <i style={{ width: `${Math.min(Math.max(res?.final ?? 0, 0), 100)}%` }} />
                         </div>
+                        {res && res.entered > 0 && res.capped && (
+                          <span className="cw-last" title="التفصيل الخام بيتعرض لحد ١٢٠٪، والمعتمد سقفه ١٠٠٪">
+                            خام {res.raw}٪ ← سقف ١٠٠٪
+                          </span>
+                        )}
                         {res && res.entered > 0 && res.missing > 0 && (
                           <span className="cw-last">
                             {res.entered} من {components.length}

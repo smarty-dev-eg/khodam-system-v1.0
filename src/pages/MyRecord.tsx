@@ -6,6 +6,7 @@ import { getStudent, listAllAttendance, listNotesForStudent, listSessions, listT
 import { computeCoursework, listCourseworkForStudent, type CourseworkScore } from '../lib/coursework';
 import { computeExamSummary, listExamResultsForStudent, resolveExamSettings, type ExamResult } from '../lib/exams';
 import { evaluateTerm } from '../lib/eligibility';
+import { bookOfStudent } from '../lib/enrollments';
 import { todayISO } from '../lib/dates';
 import { listBooks, listSchedulesForTerm, latestByStatus, sortDays, type ExamScheduleDoc } from '../lib/examSchedule';
 import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
@@ -66,12 +67,14 @@ export default function MyRecord() {
       .finally(() => setLoading(false));
   }, [profile?.linkedId, termId]);
 
-  // جدول امتحاناته: النسخة المعتمدة لترمه وكتابه
+  // جدول امتحاناته: النسخة المعتمدة لترمه وكتابه — والكتاب من تسجيله (RF-STU-03)
   useEffect(() => {
     if (!student || !termId) return;
     Promise.all([listBooks(), listSchedulesForTerm(termId)])
-      .then(([books, rows]) => {
-        const book = books.find((b) => b.title === student.khodamBook) ?? books[0];
+      .then(async ([books, rows]) => {
+        const enrollmentBook = await bookOfStudent(student, termId).catch(() => null);
+        const title = enrollmentBook?.bookTitle || student.khodamBook;
+        const book = books.find((b) => b.title === title) ?? books[0];
         setSchedule(book ? latestByStatus(rows, book.id, 'approved') : null);
       })
       .catch(() => undefined);

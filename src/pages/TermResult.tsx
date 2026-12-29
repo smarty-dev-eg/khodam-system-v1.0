@@ -317,6 +317,17 @@ export default function TermResult() {
                     </td>
                     <td data-label="الامتحان">
                       {s.examPercent === null ? '—' : `${s.examPercent}٪`}
+                      {s.examMissingCounted > 0 && (
+                        <>
+                          {' '}
+                          <span
+                            className="badge badge-warning"
+                            title="المادة الناقصة ما بتدخلش المتوسط بصفر (INV-05) — النتيجة بتفضل مسودة"
+                          >
+                            ناقص {s.examMissingCounted}
+                          </span>
+                        </>
+                      )}
                       {makeupStudentIds.includes(s.student.id) && (
                         <>
                           {' '}

@@ -16,6 +16,12 @@ import type { Role } from './types';
  * الإعدادات بعدين ما يغيّرش معنى درجة قديمة.
  */
 
+/**
+ * سقف أعمال السنة المعتمد: ١٠٠٪ (INV-16 / RF-AWK-01).
+ * البونص بيتجمع فوق البنود فالخام ممكن يوصل ١٢٠، والمعتمد بيتقص عند السقف.
+ */
+export const COURSEWORK_CAP = 100;
+
 export interface CourseworkScore {
   id: string;
   studentId: string;
@@ -120,8 +126,15 @@ export interface CourseworkResult {
   bonus: number;
   deduction: number;
   adjustment: number;
-  /** المجموع بعد البونص/الخصم */
+  /**
+   * المجموع الخام بعد البونص/الخصم — ممكن يوصل ١٢٠ (RF-AWK-03).
+   * ده اللي بيتعرض في التفصيل، عشان الفرق بين الخام والمعتمد يبان مش يتخفي.
+   */
+  raw: number;
+  /** المعتمد: سقفه ١٠٠٪ (INV-16 / RF-AWK-01) — وهو اللي بيدخل الأهلية والنتيجة */
   final: number;
+  /** هل السقف قص المجموع؟ (الفرق بين raw وfinal) */
+  capped: boolean;
 }
 
 /**
@@ -171,7 +184,9 @@ export function computeCoursework(
     bonus,
     deduction,
     adjustment,
-    final: Math.round((total + adjustment) * 100) / 100,
+    raw: Math.round((total + adjustment) * 100) / 100,
+    final: Math.round(Math.min(total + adjustment, COURSEWORK_CAP) * 100) / 100,
+    capped: total + adjustment > COURSEWORK_CAP,
   };
 }
 
