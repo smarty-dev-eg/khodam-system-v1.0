@@ -18,6 +18,20 @@ export interface LateRule {
   label?: string;
 }
 
+/**
+ * فترة في يوم المحاضرة (RF-ATT-02): اسم ووقت وأثر.
+ * الأوقات والأسماء كلها من إعدادات الأب الكاهن — مفيش وقت ثابت في الكود.
+ */
+export interface SessionPeriod {
+  key: string;
+  label: string;
+  /** "HH:mm" — فاضي يعني الأب لسه ما ظبطش الفترة */
+  from: string;
+  to: string;
+  /** أثر الوصول في الفترة دي على الحضور */
+  effect: 'none' | 'quarter' | 'partial' | 'absent';
+}
+
 export interface WorkComponent {
   key: string;
   label: string;
@@ -70,6 +84,8 @@ export interface Settings {
   sessionStartTime: string; // "18:00"
   lecturesPerSession: number;
   lateRules: LateRule[];
+  /** فترات يوم المحاضرة وأثر كل فترة (RF-ATT-02) — بتتعدل من الإعدادات */
+  sessionPeriods?: SessionPeriod[];
   attendanceWeights: { attendancePercent: number; questionsPercent: number };
   /** نصيب المحاضرة الواحدة: ٢٥ حضور + ٢٥ أسئلة، فالمحاضرة الأولى ٥٠٪ والتانية ٥٠٪ */
   lectureWeights: { attendancePercent: number; questionsPercent: number };

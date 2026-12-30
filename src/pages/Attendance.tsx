@@ -15,6 +15,14 @@ import {
   type AttendanceDraft,
 } from '../lib/data';
 import { lectureAbsences, lecturePercent, minutesLate } from '../lib/attendance';
+import {
+  ATTENDANCE_STATES,
+  ATTENDANCE_STATE_EFFECT,
+  ATTENDANCE_STATE_LABEL,
+  expectedStateAt,
+  periodAt,
+  periodsConfigured,
+} from '../lib/attendanceStates';
 import { maybeRaiseAbsenceAlert, standingsFor } from '../lib/absence';
 import { arabicDate, nowTime, todayISO, weekdayIndex } from '../lib/dates';
 import { Link } from 'react-router-dom';
@@ -362,6 +370,30 @@ export default function Attendance() {
             </div>
           </div>
 
+          <div className="card" style={{ marginBottom: 12 }}>
+            <div className="card-title">حالات الحضور السبعة وأثرها في الحساب</div>
+            <div className="gold-line" />
+            <div className="chips-wrap" style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
+              {ATTENDANCE_STATES.map((st) => (
+                <span
+                  key={st}
+                  className="badge badge-muted"
+                  title={ATTENDANCE_STATE_EFFECT[st].note}
+                >
+                  {ATTENDANCE_STATE_LABEL[st]}
+                  {!ATTENDANCE_STATE_EFFECT[st].inDenominator ? ' (خارج المقام)' : ''}
+                </span>
+              ))}
+            </div>
+            <p className="footnote" style={{ marginTop: 8 }}>
+              {periodsConfigured(settings)
+                ? `فترات اليوم من إعدادات الخدمة: ${(settings.sessionPeriods ?? [])
+                    .map((p) => p.label)
+                    .join(' · ')}`
+                : 'أوقات فترات اليوم لسه ما اتظبطتش في الإعدادات — الحساب شغال بقواعد التأخير لحد ما الأب الكاهن يحددها.'}
+            </p>
+          </div>
+
           <div className="table-wrap">
             <table>
               <thead>
@@ -435,6 +467,20 @@ export default function Attendance() {
                           />
                         </div>
                         <div className="reason-line">{calc ? calc.label : '—'}</div>
+                        <div className="footnote">
+                          {(() => {
+                            const expected = row.absent
+                              ? 'absent'
+                              : expectedStateAt(settings, row.arrivedAt || settings.sessionStartTime);
+                            const period = periodAt(settings, row.arrivedAt || settings.sessionStartTime);
+                            return (
+                              <>
+                                {expected ? `الحالة: ${ATTENDANCE_STATE_LABEL[expected]}` : 'الحالة: —'}
+                                {period ? ` · ${period.label}` : ''}
+                              </>
+                            );
+                          })()}
+                        </div>
                       </td>
                       <td data-label="الدرجة">
                         <div className="bar">

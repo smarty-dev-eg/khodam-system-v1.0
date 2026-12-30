@@ -323,6 +323,8 @@ export interface LectureAbsence {
 
 export interface AttendanceRecord {
   id: string;
+  /** حالة الحضور السبعة (RF-ATT-03) — لو مش محفوظة بتتشتق من وحدات الغياب */
+  state?: 'present' | 'absent' | 'late' | 'partial' | 'excused' | 'exceptional' | 'cancelled';
   enrollmentId?: string;
   studentId: string;
   sessionId: string;

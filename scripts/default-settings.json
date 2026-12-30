@@ -236,5 +236,49 @@
     "admissionTarget": "النشء المبكر — ويفضل خلال مرحلة ثانوي، عشان يخدم في ريعان شبابه.",
     "admissionNote": "في صيف أولى ثانوي.",
     "announcements": []
-  }
+  },
+  "sessionPeriods": [
+    {
+      "key": "incense",
+      "label": "رفع بخور",
+      "from": "",
+      "to": "",
+      "effect": "none"
+    },
+    {
+      "key": "opening",
+      "label": "افتتاحية",
+      "from": "",
+      "to": "",
+      "effect": "quarter"
+    },
+    {
+      "key": "lecture1",
+      "label": "محاضرة أولى",
+      "from": "",
+      "to": "",
+      "effect": "partial"
+    },
+    {
+      "key": "break",
+      "label": "استراحة",
+      "from": "",
+      "to": "",
+      "effect": "partial"
+    },
+    {
+      "key": "lecture2",
+      "label": "محاضرة ثانية",
+      "from": "",
+      "to": "",
+      "effect": "absent"
+    },
+    {
+      "key": "closing",
+      "label": "ختام",
+      "from": "",
+      "to": "",
+      "effect": "absent"
+    }
+  ]
 }

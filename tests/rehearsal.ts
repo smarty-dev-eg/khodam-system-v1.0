@@ -80,7 +80,15 @@ import {
   submitResults,
 } from '../src/lib/resultCycle';
 import { SERVICE_ROLE_GROUPS, serviceRoleLabel } from '../src/lib/serviceRoles';
+import type { AttendanceRecord } from '../src/lib/types';
 import { moveStudentState } from '../src/lib/studentState';
+import {
+  expectedStateAt,
+  latenessBalance,
+  periodsConfigured,
+  stateCounts,
+  stateOfRecord,
+} from '../src/lib/attendanceStates';
 import { evaluateTerm, missingNoteMonths } from '../src/lib/eligibility';
 import { listCourseworkForTerm, computeCoursework } from '../src/lib/coursework';
 import { listExamResultsForTerm, resolveExamSettings, computeExamSummary } from '../src/lib/exams';
@@ -407,6 +415,66 @@ async function main() {
     assert(after?.status === 'withdrawn', 'الانسحاب ما اتحفظش');
     assert((after?.stateHistory ?? []).length === 4, `سجل الحالة ${(after?.stateHistory ?? []).length} مش ٤`);
     return `T-07 · T-08 · T-12 · T-13 اتسجلوا · رفض STATE_TRANSITION_NOT_ALLOWED وREASON_REQUIRED`;
+  });
+
+  // ---------- ٤.٧) حالات الحضور السبع ورصيد التأخير (RF-ATT-02/03/08) ----------
+  await step(4.7, 'حالات الحضور السبع وأثرها ورصيد التأخير بالأرباع', async () => {
+    const rec = (over: Record<string, unknown>) =>
+      ({
+        id: 'r',
+        studentId: 's',
+        sessionId: 'x',
+        date: '2026-01-01',
+        minutesLate: 0,
+        lectures: [],
+        questionsScore: 0,
+        fullAbsence: false,
+        recordedBy: 'u',
+        ...over,
+      }) as unknown as AttendanceRecord;
+
+    const present = rec({ lectures: [{ status: 'present', absenceUnits: 0 }] });
+    const late = rec({ minutesLate: 30, lectures: [{ status: 'absent', absenceUnits: 0.25 }] });
+    const absent = rec({ fullAbsence: true, lectures: [{ status: 'absent', absenceUnits: 1 }] });
+    const excused = rec({ state: 'excused', fullAbsence: true });
+    const cancelled = rec({ state: 'cancelled' });
+    const exceptional = rec({ state: 'exceptional' });
+
+    assert(stateOfRecord(settings, present) === 'present', 'الحاضر ما اتقراش حاضر');
+    assert(stateOfRecord(settings, late) === 'late', 'المتأخر ما اتقراش متأخر');
+    assert(stateOfRecord(settings, absent) === 'absent', 'الغايب ما اتقراش غايب');
+
+    // البعذر والملغي بره المقام (RF-ATT-06/08)
+    const counts = stateCounts(settings, [present, late, absent, excused, cancelled, exceptional]);
+    assert(counts.countedSessions === 4, `المحاضرات المحتسبة ${counts.countedSessions} مش ٤`);
+    assert(counts.counts.excused === 1 && counts.counts.cancelled === 1, 'البعذر/الملغي مش متعدّين');
+    const expectedAvailable = settings.lecturesPerSession * 4;
+    assert(counts.availableUnits === expectedAvailable, `المتاح ${counts.availableUnits} مش ${expectedAvailable}`);
+
+    // رصيد التأخير: ٤ أرباع = محاضرة غياب
+    const one = latenessBalance(settings, [late]);
+    assert(one.quarters === 1 && one.wholeLectures === 0 && one.remainingQuarters === 1, 'ربع واحد ما اتحسبش صح');
+    const four = latenessBalance(settings, [late, late, late, late]);
+    assert(four.quarters === 4 && four.wholeLectures === 1 && four.remainingQuarters === 0, '٤ أرباع ما بقوش محاضرة');
+
+    // الفترات: لسه ما اتظبطتش في الإعدادات الافتراضية
+    assert(!periodsConfigured(settings), 'فترات اليوم اتظبطت من غير ما الأب يحددها');
+    assert(expectedStateAt(settings, '18:10') === null, 'النظام خمّن حالة من غير أوقات');
+    const withPeriods: Settings = {
+      ...settings,
+      sessionPeriods: [
+        { key: 'incense', label: 'رفع بخور', from: '18:00', to: '18:20', effect: 'none' },
+        { key: 'opening', label: 'افتتاحية', from: '18:20', to: '18:35', effect: 'quarter' },
+        { key: 'lecture1', label: 'محاضرة أولى', from: '18:35', to: '19:20', effect: 'partial' },
+        { key: 'lecture2', label: 'محاضرة ثانية', from: '19:30', to: '20:30', effect: 'absent' },
+      ],
+    };
+    assert(periodsConfigured(withPeriods), 'الفترات المضبوطة ما اتقريتش');
+    assert(expectedStateAt(withPeriods, '18:05') === 'present', 'فترة رفع البخور ما اتحسبتش حاضر');
+    assert(expectedStateAt(withPeriods, '18:25') === 'late', 'فترة الافتتاحية ما اتحسبتش ربع');
+    assert(expectedStateAt(withPeriods, '18:40') === 'partial', 'المحاضرة الأولى ما اتحسبتش جزئي');
+    assert(expectedStateAt(withPeriods, '19:45') === 'absent', 'المحاضرة التانية ما اتحسبتش غياب');
+    return `٧ حالات · المقام استبعد البعذر والملغي · ٤ أرباع = محاضرة · ٤ فترات اتقروا من الإعدادات`;
   });
 
   await step(5, 'خفض حد الغياب المتقطع لـ٢ وحفظه', async () => {

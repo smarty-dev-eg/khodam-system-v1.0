@@ -31,6 +31,13 @@ import {
   type Student,
   type StudentDoc,
 } from '../lib/types';
+import {
+  moveStudentState,
+  nextStates,
+  stateFromLegacy,
+  STUDENT_STATE_LABEL,
+  type StudentState,
+} from '../lib/studentState';
 
 const GENDERS = [
   { value: 'male', label: 'ذكر' },
@@ -90,6 +97,11 @@ export default function StudentEditor() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  /** حالة الدارس التفصيلية (RF-STU-07) — بتقرا من الملف وبتتغير بالانتقالات المسموحة بس */
+  const [stateKey, setStateKey] = useState<StudentState | null>(null);
+  const [nextState, setNextState] = useState<StudentState | ''>('');
+  const [stateReason, setStateReason] = useState('');
+  const [stateBusy, setStateBusy] = useState(false);
   const [copied, setCopied] = useState(false);
 
   const set = (key: string, value: string | boolean) => {
@@ -181,6 +193,7 @@ export default function StudentEditor() {
       .then((s) => {
         if (!s) return setError('الدارس مش موجود.');
         setStudent(s);
+        setStateKey((s.state as StudentState) ?? stateFromLegacy(s.status));
         setCode(s.code);
         setSavedCode(s.code);
         setServantIds(s.servantIds ?? []);
@@ -360,6 +373,30 @@ export default function StudentEditor() {
       setError(msg.includes('email-already-in-use') ? 'البريد ده معمول بيه حساب قبل كده.' : msg);
     } finally {
       setBusy(false);
+    }
+  };
+
+  /**
+   * نقل حالة الدارس: الشاشة بتعرض الانتقالات المرسومة بس،
+   * والدالة نفسها بترفض أي انتقال تاني برمز STATE_TRANSITION_NOT_ALLOWED.
+   */
+  const changeState = async () => {
+    if (!id || !nextState || !profile) return;
+    setStateBusy(true);
+    setError(null);
+    try {
+      await moveStudentState(id, nextState as StudentState, { uid: profile.uid, name: profile.name }, stateReason);
+      const fresh = await getStudent(id);
+      setStudent(fresh);
+      setStateKey((fresh?.state as StudentState) ?? stateFromLegacy(fresh?.status));
+      setForm((prev) => ({ ...prev, studentState: STUDENT_STATE_LABEL[nextState as StudentState] }));
+      setNextState('');
+      setStateReason('');
+      toast.push(`اتنقلت الحالة لـ«${STUDENT_STATE_LABEL[nextState as StudentState]}».`);
+    } catch (err) {
+      setError((err as Error).message);
+    } finally {
+      setStateBusy(false);
     }
   };
 
@@ -548,6 +585,49 @@ export default function StudentEditor() {
             </div>
             <Field k="deaconRank" label="رتبة الشماسية" options={DEACON_RANKS} />
             <Field k="studentState" label="حالة الدارس" options={STUDENT_STATES} />
+            {!isNew && stateKey && (
+              <div className="field" style={{ gridColumn: '1 / -1' }}>
+                <label>حالة الدارس في آلة الحالة</label>
+                <div className="footnote" style={{ marginBottom: 6 }}>
+                  الحالة الحالية: <strong>{STUDENT_STATE_LABEL[stateKey]}</strong> — الانتقالات المسموحة منها بس
+                  هي اللي بتظهر هنا.
+                </div>
+                {nextStates(stateKey).length === 0 ? (
+                  <div className="footnote">مفيش انتقال من الحالة دي — حالة نهائية.</div>
+                ) : (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                    <select
+                      className="quick-eval-input"
+                      aria-label="الحالة الجديدة"
+                      value={nextState}
+                      onChange={(e) => setNextState(e.target.value as StudentState | '')}
+                    >
+                      <option value="">اختار الحالة الجديدة…</option>
+                      {nextStates(stateKey).map((st) => (
+                        <option key={st} value={st}>
+                          {STUDENT_STATE_LABEL[st]}
+                        </option>
+                      ))}
+                    </select>
+                    <input
+                      className="quick-eval-input"
+                      placeholder={nextState === 'WITHDRAWN' ? 'سبب الانسحاب (مطلوب)' : 'سبب الانتقال (اختياري)'}
+                      value={stateReason}
+                      onChange={(e) => setStateReason(e.target.value)}
+                      style={{ minWidth: 220 }}
+                    />
+                    <button
+                      type="button"
+                      className="btn btn-secondary"
+                      disabled={!nextState || stateBusy}
+                      onClick={changeState}
+                    >
+                      {stateBusy ? 'جاري النقل…' : 'نقل الحالة'}
+                    </button>
+                  </div>
+                )}
+              </div>
+            )}
             <Field k="registrationSystem" label="نظام التسجيل" options={REGISTRATION_SYSTEMS} />
           </div>
         </div>

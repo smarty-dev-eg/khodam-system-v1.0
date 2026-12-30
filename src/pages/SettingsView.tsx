@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { doc, serverTimestamp, setDoc } from 'firebase/firestore';
 import { db } from '../lib/firebase';
 import { useAuth } from '../lib/auth';
-import { timeToMinutes, useSettings, type PublicPage, type ServiceInfo, type Settings } from '../lib/settings';
+import { timeToMinutes, useSettings, type PublicPage, type ServiceInfo, type SessionPeriod, type Settings } from '../lib/settings';
 import { BASE_SETTINGS } from '../lib/setupData';
 import { resolveExamSettings as resolveExamForPolicy } from '../lib/exams';
 import {
@@ -196,6 +196,23 @@ export default function SettingsView() {
   }
   if (!(Number(draft.exams?.passPercent) > 0 && Number(draft.exams?.passPercent) <= 100)) {
     problems.push('نسبة النجاح لازم تكون بين ١ و١٠٠٪.');
+  }
+  // فترات يوم المحاضرة (RF-ATT-02): أي فترة ليها وقت لازم يكون «إلى» بعد «من»،
+  // والفترات ما تتراكبش — وإلا الحضور بيتحسب مرتين أو ما بيتحسبش خالص.
+  const periods = [...(draft.sessionPeriods ?? [])].sort((a, b) => timeToMinutes(a.from || '00:00') - timeToMinutes(b.from || '00:00'));
+  const timed = periods.filter((p) => p.from && p.to);
+  for (const p of timed) {
+    if (timeToMinutes(p.to) <= timeToMinutes(p.from)) {
+      problems.push(`فترة «${p.label || 'من غير اسم'}»: وقت النهاية لازم يكون بعد البداية.`);
+    }
+  }
+  for (let i = 1; i < timed.length; i += 1) {
+    if (timeToMinutes(timed[i].from) < timeToMinutes(timed[i - 1].to)) {
+      problems.push(`فترة «${timed[i].label}» بتبدأ قبل ما «${timed[i - 1].label}» تخلص — الفترات ما تتراكبش.`);
+    }
+  }
+  if (periods.some((p) => !p.label.trim())) {
+    problems.push('كل فترة لازم يكون ليها اسم.');
   }
   const gradeProblem = validateGradeBands(draft.grades?.bands ?? []);
   if (gradeProblem) problems.push(gradeProblem);
@@ -702,6 +719,69 @@ export default function SettingsView() {
         </div>
         <p className="footnote">
           الدقايق محسوبة من بداية اليوم الدراسي. ٠ = حاضر، ٠٫٢٥ = ربع محاضرة، ١ = غياب كامل.
+        </p>
+
+        <div className="block-head">
+          <h3>فترات يوم المحاضرة (RF-ATT-02)</h3>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الفترة</th>
+                <th>من</th>
+                <th>إلى</th>
+                <th>أثر الحضور فيها</th>
+              </tr>
+            </thead>
+            <tbody>
+              {(draft.sessionPeriods ?? []).map((p: SessionPeriod, i: number) => (
+                <tr key={p.key}>
+                  <td data-label="الفترة">
+                    <input
+                      className="quick-eval-input"
+                      value={p.label}
+                      onChange={(e) => patch((d) => (d.sessionPeriods![i].label = e.target.value))}
+                    />
+                  </td>
+                  <td data-label="من">
+                    <input
+                      className="quick-eval-input"
+                      type="time"
+                      value={p.from}
+                      onChange={(e) => patch((d) => (d.sessionPeriods![i].from = e.target.value))}
+                    />
+                  </td>
+                  <td data-label="إلى">
+                    <input
+                      className="quick-eval-input"
+                      type="time"
+                      value={p.to}
+                      onChange={(e) => patch((d) => (d.sessionPeriods![i].to = e.target.value))}
+                    />
+                  </td>
+                  <td data-label="أثر الحضور فيها">
+                    <select
+                      className="quick-eval-input"
+                      value={p.effect}
+                      onChange={(e) =>
+                        patch((d) => (d.sessionPeriods![i].effect = e.target.value as SessionPeriod['effect']))
+                      }
+                    >
+                      <option value="none">من غير غياب</option>
+                      <option value="quarter">ربع محاضرة</option>
+                      <option value="partial">غياب جزئي</option>
+                      <option value="absent">غياب كامل</option>
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+        <p className="footnote">
+          أوقات الفترات بيحددها الأب الكاهن. أي فترة من غير وقت بتظهر في الشاشات على إنها
+          «لسه ما اتظبطتش»، ومفيش وقت افتراضي في الكود.
         </p>
 
         <div className="form-grid" style={{ marginTop: 12 }}>
