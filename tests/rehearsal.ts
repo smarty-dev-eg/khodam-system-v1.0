@@ -80,6 +80,7 @@ import {
   submitResults,
 } from '../src/lib/resultCycle';
 import { SERVICE_ROLE_GROUPS, serviceRoleLabel } from '../src/lib/serviceRoles';
+import { moveStudentState } from '../src/lib/studentState';
 import { evaluateTerm, missingNoteMonths } from '../src/lib/eligibility';
 import { listCourseworkForTerm, computeCoursework } from '../src/lib/coursework';
 import { listExamResultsForTerm, resolveExamSettings, computeExamSummary } from '../src/lib/exams';
@@ -354,6 +355,58 @@ async function main() {
     const again = (await listServantRecords()).find((r) => r.id === id)!;
     assert(again.serviceRole === 'observer', 'تغيير الدور ما اتحفظش');
     return `١٢ دور · ٤ مجموعات · حفظ وتغيير «دور الخدمة» اشتغل`;
+  });
+
+  // ---------- ٤.٦) آلة حالة الدارس (T-01..T-13 / INV-17) ----------
+  await step(4.6, 'حالة الدارس: جدول الانتقالات بيتنفّذ والانتقال غير المرسوم بيترفض', async () => {
+    await signIn('amin');
+    const actor = { uid: uids.amin, name: 'مينا فايز' };
+    const temp = await createStudent(
+      {
+        name: 'اختبار الحالة',
+        email: 'state@rehearsal.test',
+        phone: '01000000777',
+        batchId: 'batch-current',
+        password: PASS,
+        servantIds: [uids.servant],
+        extra: { khodamBook: 'الكتاب الأول', studentState: 'دارس حالي' },
+      } as never,
+      settings,
+      actor,
+    );
+    const id = temp.id;
+
+    // ACTIVE → LISTENER (T-07) وبعدها LISTENER → ACTIVE (T-08)
+    await moveStudentState(id, 'LISTENER', actor, '٧ غيابات متقطعة');
+    let s1 = await getStudent(id);
+    assert(s1?.status === 'listener', `الحالة القديمة ما تزامنتش: ${s1?.status}`);
+    await moveStudentState(id, 'ACTIVE', actor, 'قرار إعادة');
+    s1 = await getStudent(id);
+    assert(s1?.status === 'active', 'الرجوع لدارس حالي ما اشتغلش');
+
+    // انتقال مش مرسوم: GRADUATE → ACTIVE
+    await moveStudentState(id, 'GRADUATE', { uid: uids.priest, name: 'القمص يوحنا' }, 'أربعة كتب');
+    let refused = '';
+    try {
+      await moveStudentState(id, 'ACTIVE', actor, '');
+    } catch (e) {
+      refused = (e as { code?: string }).code ?? '';
+    }
+    assert(refused === 'STATE_TRANSITION_NOT_ALLOWED', `الانتقال من خريج ما اترفضش: ${refused}`);
+
+    // الانسحاب لازم سببه
+    let noReason = '';
+    try {
+      await moveStudentState(id, 'WITHDRAWN', actor, '  ');
+    } catch (e) {
+      noReason = (e as { code?: string }).code ?? '';
+    }
+    assert(noReason === 'REASON_REQUIRED', `انسحاب من غير سبب ما اترفضش: ${noReason}`);
+    await moveStudentState(id, 'WITHDRAWN', actor, 'سافر');
+    const after = await getStudent(id);
+    assert(after?.status === 'withdrawn', 'الانسحاب ما اتحفظش');
+    assert((after?.stateHistory ?? []).length === 4, `سجل الحالة ${(after?.stateHistory ?? []).length} مش ٤`);
+    return `T-07 · T-08 · T-12 · T-13 اتسجلوا · رفض STATE_TRANSITION_NOT_ALLOWED وREASON_REQUIRED`;
   });
 
   await step(5, 'خفض حد الغياب المتقطع لـ٢ وحفظه', async () => {

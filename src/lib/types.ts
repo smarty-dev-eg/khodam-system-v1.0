@@ -63,6 +63,21 @@ export interface Student {
   /** سجل نقل الدارس بين المجموعات — السجلات القديمة بتفضل مربوطة بالدارس نفسه */
   groupHistory?: { group: string; at: string; by: string }[];
   status: StudentStatus;
+  /**
+   * الحالة التفصيلية (RF-STU-07 / §6.1) — آلة الحالة في `src/lib/studentState.ts`.
+   * السجلات القديمة ممكن تكون من غيرها، فبتتقرا من `status`.
+   */
+  state?: string;
+  /** سجل انتقالات الحالة — مين نقلها، امتى، وليه */
+  stateHistory?: {
+    from: string;
+    to: string;
+    code?: string;
+    by: string;
+    byName?: string;
+    reason?: string;
+    at?: unknown;
+  }[];
   joinedTermId?: string;
   /** الخدام المسؤولين عن الدارس ده (uid) — القواعد بتعتمد عليهم في القراءة */
   servantIds?: string[];
