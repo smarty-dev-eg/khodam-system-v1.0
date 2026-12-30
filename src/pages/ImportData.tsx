@@ -91,10 +91,14 @@ export default function ImportData() {
     try {
       const text = await file.text();
       setRawText(text);
-      const guess = previewStudents(text, await context());
-      setHeaders(guess.headers);
-      setMapping(suggestMapping(guess.headers));
-      setPreview(guess);
+      const ctx = await context();
+      // نعرض الأعمدة الأول، والمعاينة تتحسب بالمطابقة المقترحة — عشان الأرقام
+      // اللي المستخدم شايفها تبقى نفس اللي هتتنفّذ
+      const headerRow = previewStudents(text, ctx).headers;
+      const guess = suggestMapping(headerRow);
+      setHeaders(headerRow);
+      setMapping(guess);
+      setPreview(previewWithMapping(text, guess, ctx));
       setStage('map');
     } catch (e) {
       setError((e as Error).message);

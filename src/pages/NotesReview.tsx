@@ -210,11 +210,16 @@ export default function NotesReview() {
                       <div className="table-actions">
                         {doc?.status !== 'approved' && (
                           <button
-                            className="btn btn-primary btn-sm"
+                            className={`btn btn-sm ${own.length === 0 ? 'btn-outline' : 'btn-primary'}`}
                             disabled={monthBusy || own.length === 0}
+                            title={
+                              own.length === 0
+                                ? 'مفيش أيام مسجّلة في الشهر ده — مفيش حاجة تتعتمد'
+                                : 'اعتماد الشهر وقفل أرقامه'
+                            }
                             onClick={() => approveMonth(st.id)}
                           >
-                            اعتماد الشهر
+                            {own.length === 0 ? 'مفيش أيام مسجّلة' : 'اعتماد الشهر'}
                           </button>
                         )}
                         {doc?.status === 'approved' && (
