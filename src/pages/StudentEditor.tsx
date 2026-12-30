@@ -599,6 +599,7 @@ export default function StudentEditor() {
                     <select
                       className="quick-eval-input"
                       aria-label="الحالة الجديدة"
+                      style={{ minWidth: 190 }}
                       value={nextState}
                       onChange={(e) => setNextState(e.target.value as StudentState | '')}
                     >
