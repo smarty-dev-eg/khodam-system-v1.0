@@ -164,11 +164,17 @@ export default function NotesReview() {
           وبعدها اعتماد تاني — عشان مفيش رقم معتمد يتغيّر من غير أثر.
         </p>
         <div className="toolbar">
-          <label className="quick-eval-input" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-            الشهر
-            <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
-          </label>
-          <span className="footnote">أيام الشهر: {daysInMonth(month)}</span>
+          <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', minWidth: 240 }}>
+            <span className="footnote" style={{ whiteSpace: 'nowrap' }}>الشهر</span>
+            <input
+              className="quick-eval-input"
+              type="month"
+              value={month}
+              onChange={(e) => setMonth(e.target.value)}
+              style={{ minWidth: 170 }}
+            />
+          </span>
+          <span className="footnote" style={{ whiteSpace: 'nowrap' }}>أيام الشهر: {daysInMonth(month)}</span>
         </div>
         <div className="table-wrap">
           <table>
