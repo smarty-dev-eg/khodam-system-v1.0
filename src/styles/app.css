@@ -105,6 +105,16 @@ input[type='date'] { min-height: 44px; }
   tbody td { border-bottom: 1px solid #ccc !important; padding: 5pt !important; font-size: 10pt !important; }
   .badge { border: 1px solid #999 !important; background: transparent !important; color: #000 !important; }
   .kv .k, .kv .v, .lines .line { font-size: 10.5pt !important; }
+
+  /* RF-RPT-09: رأس الجدول بيتكرر في كل صفحة، والصف ما بيتقطعش بين صفحتين،
+     والعنوان ما يفضلش لوحده في آخر صفحة. */
+  thead { display: table-header-group !important; }
+  tfoot { display: table-footer-group !important; }
+  tr, .kv .row, .line-item { break-inside: avoid !important; page-break-inside: avoid !important; }
+  h1, h2, h3, h4, .card-title, .block-head, .section-header { break-after: avoid !important; page-break-after: avoid !important; }
+  .print-page { break-after: page; page-break-after: always; }
+  .print-page:last-child { break-after: auto; page-break-after: auto; }
+  .print-sign { break-inside: avoid !important; }
 }
 
 /* تنبيهات الجرس: عنصر غير مقروء + زر التعليم */

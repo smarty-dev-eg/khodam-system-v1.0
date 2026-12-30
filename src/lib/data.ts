@@ -18,6 +18,7 @@ import { connectAuthEmulator, createUserWithEmailAndPassword, getAuth, signOut }
 import { deleteApp, initializeApp } from 'firebase/app';
 import { auth, db, firebaseConfig, usingEmulators } from './firebase';
 import { currentScope, resyncStudentRows, scopeFields } from './scope';
+import { assertNoteDayEditable } from './noteMonths';
 import { notifyUser } from './notifications';
 import type { Batch, Role, Servant, Session, SpiritualNote, Student, Term } from './types';
 import { reserveStudentCode } from './codes';
@@ -257,6 +258,8 @@ export async function getNote(studentId: string, date: string): Promise<Spiritua
 }
 
 export async function saveNote(note: SpiritualNote, studentName: string): Promise<void> {
+  // الشهر المعتمد مقفول (RF-SPN-08): التعديل محتاج إعادة فتح بسبب واعتماد تاني
+  await assertNoteDayEditable(note.studentId, note.date);
   const scope = await scopeFields(note.studentId);
   await setDoc(
     doc(db, 'spiritualNotes', `${note.studentId}_${note.date}`),

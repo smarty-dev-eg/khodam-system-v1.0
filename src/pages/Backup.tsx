@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useAuth } from '../lib/auth';
 import { useToast } from '../components/Toast';
 import Icon from '../components/Icon';
@@ -12,6 +12,15 @@ import {
   type ExportProgress,
   type RestoreResult,
 } from '../lib/backup';
+import {
+  compareChecks,
+  computeChecks,
+  lastExportLog,
+  listExportLog,
+  logExport,
+  type ExportChecks,
+  type ExportLogEntry,
+} from '../lib/opsHealth';
 
 /**
  * النسخ الاحتياطي: تصدير كل البيانات في ملف JSON، واسترجاع ملف في النظام.
@@ -28,6 +37,19 @@ export default function Backup() {
   const [text, setText] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [exported, setExported] = useState<BackupFile | null>(null);
+  // التحقق من الأرقام وتسجيل التصدير (RF-OPS-01 / RF-OPS-02)
+  const [checks, setChecks] = useState<ExportChecks | null>(null);
+  const [verdict, setVerdict] = useState<{ verdict: ExportLogEntry['verdict']; differences: string[] } | null>(null);
+  const [savedTo, setSavedTo] = useState('');
+  const [log, setLog] = useState<ExportLogEntry[]>([]);
+  const [logBusy, setLogBusy] = useState(false);
+
+  const refreshLog = () => listExportLog(10).then(setLog).catch(() => undefined);
+
+  useEffect(() => {
+    refreshLog();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const canUse = profile?.role === 'priest' || profile?.role === 'developer';
 
@@ -50,10 +72,16 @@ export default function Backup() {
         setSummary((prev) => [...prev.filter((x) => x.name !== p.name), p]),
       );
       setSummary(sum);
-      setExported(file);
       const stamp = new Date().toISOString().slice(0, 10);
       downloadJson(file, `khodam-backup-${stamp}.json`);
-      toast.push('اتعملت النسخة الاحتياطية واتنزلت.');
+      // التحقق من الأرقام قبل ما نقول إن فيه نسخة (RF-OPS-01)
+      const nextChecks = computeChecks(file);
+      const previous = await lastExportLog().catch(() => null);
+      setChecks(nextChecks);
+      setVerdict(compareChecks(previous?.checks ?? null, nextChecks));
+      setExported(file);
+      await refreshLog();
+      toast.push('اتعملت النسخة الاحتياطية واتنزلت — راجع أرقام التحقق قبل ما تعتبرها نسخة.');
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -151,6 +179,132 @@ export default function Backup() {
           </div>
         )}
       </div>
+
+      {checks && (
+        <div className="card">
+          <div className="card-title">
+            <Icon name="check" />
+            التحقق من أرقام النسخة (RF-OPS-01)
+          </div>
+          <div className="gold-line" />
+          <div className={`badge ${verdict?.verdict === 'ok' ? 'badge-success' : verdict?.verdict === 'first' ? 'badge-muted' : 'badge-warning'}`}>
+            {verdict?.verdict === 'ok'
+              ? 'الأرقام مطابقة لآخر نسخة'
+              : verdict?.verdict === 'first'
+                ? 'أول نسخة مسجّلة — مفيش أرقام تتحاكي معاها'
+                : 'الأرقام اتغيرت عن آخر نسخة — راجع الفرق قبل ما تعتبرها نسخة'}
+          </div>
+          <div className="table-wrap" style={{ marginTop: 12 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>الرقم</th>
+                  <th>القيمة</th>
+                </tr>
+              </thead>
+              <tbody>
+                <tr><td data-label="الرقم">عدد الدارسين</td><td data-label="القيمة">{checks.students}</td></tr>
+                <tr><td data-label="الرقم">عدد التسجيلات</td><td data-label="القيمة">{checks.enrollments}</td></tr>
+                <tr><td data-label="الرقم">سجلات الحضور</td><td data-label="القيمة">{checks.attendance}</td></tr>
+                <tr><td data-label="الرقم">النوتة</td><td data-label="القيمة">{checks.notes}</td></tr>
+                <tr><td data-label="الرقم">نسخ النتائج</td><td data-label="القيمة">{checks.termResults}</td></tr>
+                {Object.entries(checks.subjectSums).map(([subject, sum]) => (
+                  <tr key={subject}>
+                    <td data-label="الرقم">مجموع مادة {subject}</td>
+                    <td data-label="القيمة">{sum}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {verdict && verdict.differences.length > 0 && (
+            <ul className="footnote" style={{ marginTop: 10 }}>
+              {verdict.differences.map((d) => (
+                <li key={d}>{d}</li>
+              ))}
+            </ul>
+          )}
+          <div className="toolbar" style={{ marginTop: 12 }}>
+            <input
+              className="quick-eval-input"
+              placeholder="فين حفظت النسخة؟ (مثال: فلاشة أمين الخدمة)"
+              value={savedTo}
+              onChange={(e) => setSavedTo(e.target.value)}
+              style={{ minWidth: 300 }}
+            />
+            <button
+              className="btn btn-primary"
+              disabled={logBusy || !savedTo.trim() || !profile}
+              onClick={async () => {
+                if (!profile || !checks || !verdict) return;
+                setLogBusy(true);
+                try {
+                  await logExport({
+                    entry: {
+                      by: profile.uid,
+                      byName: profile.name,
+                      savedTo: savedTo.trim(),
+                      documentCount: totalExported,
+                      checks,
+                      verdict: verdict.verdict,
+                      differences: verdict.differences,
+                    },
+                  });
+                  setSavedTo('');
+                  await refreshLog();
+                  toast.push('اتسجلت النسخة: مين أخدها وامتى وفين اتحفظت.');
+                } catch (e) {
+                  setError((e as Error).message);
+                } finally {
+                  setLogBusy(false);
+                }
+              }}
+            >
+              سجّل النسخة
+            </button>
+          </div>
+          <p className="footnote">
+            النسخة على نفس النظام مش نسخة. لازم تتحفظ بره النظام (فلاشة أو تخزين مستقل)، والتسجيل
+            هو اللي بيثبت إن ده حصل.
+          </p>
+        </div>
+      )}
+
+      {log.length > 0 && (
+        <div className="card">
+          <div className="card-title">
+            <Icon name="clock" />
+            سجل النسخ (RF-OPS-02)
+          </div>
+          <div className="gold-line" />
+          <div className="table-wrap">
+            <table>
+              <thead>
+                <tr>
+                  <th>التاريخ</th>
+                  <th>اللي أخدها</th>
+                  <th>فين اتحفظت</th>
+                  <th>عدد المستندات</th>
+                  <th>نتيجة التحقق</th>
+                </tr>
+              </thead>
+              <tbody>
+                {log.map((l) => (
+                  <tr key={l.id}>
+                    <td data-label="التاريخ">{l.exportedAt?.slice(0, 16).replace('T', ' ')}</td>
+                    <td data-label="اللي أخدها">{l.byName ?? l.by}</td>
+                    <td data-label="فين اتحفظت">{l.savedTo}</td>
+                    <td data-label="عدد المستندات">{l.documentCount}</td>
+                    <td data-label="نتيجة التحقق">
+                      {l.verdict === 'ok' ? 'مطابقة' : l.verdict === 'first' ? 'أول نسخة' : 'اتغيرت'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
 
       <div className="card">
         <div className="card-title">

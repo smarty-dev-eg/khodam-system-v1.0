@@ -15,6 +15,7 @@ import { listExamResultsForStudent, resolveExamSettings } from '../lib/exams';
 import { evaluateTerm } from '../lib/eligibility';
 import { listTerms } from '../lib/data';
 import { dashboardNumbers } from '../lib/dashboard';
+import { healthReport, type HealthReport } from '../lib/opsHealth';
 import { listPendingRequests } from '../lib/markRequests';
 import { listAllAttempts } from '../lib/attempts';
 import { useSettings } from '../lib/settings';
@@ -36,6 +37,8 @@ export default function Home() {
   const { settings } = useSettings();
   const service = useServiceInfo();
   const [myNotes, setMyNotes] = useState<{ studentId: string; date: string }[]>([]);
+  /** لوحة الحالة (RF-OPS-04) — للأب الكاهن ومسؤول النظام */
+  const [health, setHealth] = useState<HealthReport | null>(null);
   const [student, setStudent] = useState<Student | null>(null);
   const [noteDays, setNoteDays] = useState<number | null>(null);
   const [students, setStudents] = useState<Student[]>([]);
@@ -196,6 +199,12 @@ export default function Home() {
     };
   }, [profile, settings]);
 
+  useEffect(() => {
+    if (!profile) return;
+    if (profile.role !== 'priest' && profile.role !== 'developer') return;
+    healthReport().then(setHealth).catch(() => undefined);
+  }, [profile]);
+
   if (!profile) return null;
 
   const isStudent = profile.role === 'student';
@@ -234,6 +243,30 @@ export default function Home() {
         <p className="news-line">
           <Icon name="megaphone" size={18} /> {service.news}
         </p>
+      )}
+
+      {health && (profile.role === 'priest' || profile.role === 'developer') && (
+        <div className="card" style={{ marginBottom: 14 }}>
+          <div className="card-title">
+            <Icon name="check" />
+            حالة النظام (RF-OPS-04)
+          </div>
+          <div className="gold-line" />
+          <div
+            className={`badge ${health.state === 'ok' ? 'badge-success' : health.state === 'partial' ? 'badge-warning' : 'badge-danger'}`}
+            style={{ marginBottom: 8 }}
+          >
+            {health.state === 'ok' ? 'النظام يعمل' : health.state === 'partial' ? 'يعمل جزئيًا' : 'لا يعمل'}
+          </div>
+          <p className="card-note">{health.message}</p>
+          <ul className="footnote" style={{ marginTop: 8 }}>
+            {health.checks.map((c) => (
+              <li key={c.key}>
+                {c.ok ? '✓' : '✕'} {c.label} — {c.detail}
+              </li>
+            ))}
+          </ul>
+        </div>
       )}
 
       {isStudent && (

@@ -4,7 +4,7 @@
  * كل خطوة بتطبع نجحت/فشلت وسبب الفشل، والتمرين بيكمّل لباقي الخطوات.
  */
 import { createUserWithEmailAndPassword, signInWithEmailAndPassword, signOut } from 'firebase/auth';
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, updateDoc, where } from 'firebase/firestore';
+import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, Timestamp, updateDoc, where } from 'firebase/firestore';
 import { auth, db } from '../src/lib/firebase';
 import {
   createStudent,
@@ -22,10 +22,12 @@ import {
   listSubmittedNotes,
   listServantRecords,
   saveServantRecord,
+  listAllNotes,
 } from '../src/lib/data';
 import { loadSettings, type Settings } from '../src/lib/settings';
 import { DEFAULT_GRADE_BANDS, DEFAULT_GRADE_SETTINGS, gradeFor, rankWithin, validateGradeBands } from '../src/lib/grades';
-import { notesOverview, recurringAbsence, servantDistribution, STUDENT_STATUS_LABEL } from '../src/lib/reports';
+import { todayISO } from '../src/lib/dates';
+import { currentMonth, monthOf, notesOverview, recurringAbsence, servantDistribution, STUDENT_STATUS_LABEL } from '../src/lib/reports';
 import {
   archivedStudents,
   archiveTotals,
@@ -82,6 +84,13 @@ import {
 import { SERVICE_ROLE_GROUPS, serviceRoleLabel } from '../src/lib/serviceRoles';
 import type { AttendanceRecord } from '../src/lib/types';
 import { moveStudentState } from '../src/lib/studentState';
+import {
+  approveNoteMonth,
+  getNoteMonth,
+  reopenNoteMonth,
+  snapshotMonth,
+} from '../src/lib/noteMonths';
+import { compareChecks, computeChecks, healthReport, lastExportLog, logExport } from '../src/lib/opsHealth';
 import {
   expectedStateAt,
   latenessBalance,
@@ -475,6 +484,155 @@ async function main() {
     assert(expectedStateAt(withPeriods, '18:40') === 'partial', 'المحاضرة الأولى ما اتحسبتش جزئي');
     assert(expectedStateAt(withPeriods, '19:45') === 'absent', 'المحاضرة التانية ما اتحسبتش غياب');
     return `٧ حالات · المقام استبعد البعذر والملغي · ٤ أرباع = محاضرة · ٤ فترات اتقروا من الإعدادات`;
+  });
+
+  // ---------- ٤.٨) اعتماد الشهر للنوتة (RF-SPN-08) ----------
+  await step(4.8, 'اعتماد الشهر: الأرقام بتتقفل، والتعديل بعده محتاج إعادة فتح واعتماد تاني', async () => {
+    await signIn('priest');
+    const actor = { uid: uids.priest, name: 'القمص يوحنا' };
+    const month = currentMonth();
+    const studentId = created[0].id;
+    const notesOf = async () =>
+      (await listAllNotes()).filter(
+        (n) => n.studentId === studentId && n.date && monthOf(n.date) === month && n.status !== 'draft',
+      );
+
+    // نوتة مسجّلة في الشهر الحالي
+    await signIn('amin');
+    await saveNote(
+      {
+        id: `${studentId}_${todayISO()}`,
+        studentId,
+        date: todayISO(),
+        items: { gospel: true, morning: true },
+        status: 'submitted',
+        dayTs: Timestamp.fromDate(new Date()),
+      } as never,
+      'اختبار ١',
+    );
+    assert((await notesOf()).length > 0, 'مفيش نوتة في الشهر');
+
+    await signIn('priest');
+    const snapBefore = snapshotMonth(await notesOf(), month);
+    await approveNoteMonth({ studentId, month, notes: await notesOf(), actor });
+    const approved = await getNoteMonth(studentId, month);
+    assert(approved?.status === 'approved', 'الشهر ما اتعتمدش');
+    assert(approved?.snapshot?.recordedDays === snapBefore.recordedDays, 'صورة الأرقام مش مطابقة');
+
+    // اعتماد تاني من غير إعادة فتح → مرفوض
+    let again = '';
+    try {
+      await approveNoteMonth({ studentId, month, notes: await notesOf(), actor });
+    } catch (e) {
+      again = (e as { code?: string }).code ?? '';
+    }
+    assert(again === 'ALREADY_APPROVED', `الاعتماد التاني ما اترفضش: ${again}`);
+
+    // الكتابة في يوم جوه الشهر المعتمد → مرفوضة
+    let locked = '';
+    try {
+      await saveNote(
+        {
+          id: `${studentId}_${todayISO()}`,
+          studentId,
+          date: todayISO(),
+          items: { gospel: false },
+          status: 'submitted',
+          dayTs: Timestamp.fromDate(new Date()),
+        } as never,
+        'اختبار ١',
+      );
+    } catch (e) {
+      locked = (e as { code?: string }).code ?? '';
+    }
+    assert(locked === 'MONTH_LOCKED', `التعديل بعد الاعتماد ما اترفضش: ${locked}`);
+
+    // إعادة فتح بسبب، وبعدها التعديل مسموح والاعتماد التاني مسموح
+    let noReason = '';
+    try {
+      await reopenNoteMonth({ studentId, month, reason: '  ', actor });
+    } catch (e) {
+      noReason = (e as { code?: string }).code ?? '';
+    }
+    assert(noReason === 'REASON_REQUIRED', 'إعادة الفتح من غير سبب ما اترفضتش');
+    await reopenNoteMonth({ studentId, month, reason: 'تصحيح يوم ناقص', actor });
+    const reopened = await getNoteMonth(studentId, month);
+    assert(reopened?.status === 'reopened', 'إعادة الفتح ما اتحفظتش');
+    await saveNote(
+      {
+        id: `${studentId}_${todayISO()}`,
+        studentId,
+        date: todayISO(),
+        items: { gospel: true },
+        status: 'submitted',
+        dayTs: Timestamp.fromDate(new Date()),
+      } as never,
+      'اختبار ١',
+    );
+    await approveNoteMonth({ studentId, month, notes: await notesOf(), actor });
+    const final = await getNoteMonth(studentId, month);
+    assert(final?.status === 'approved', 'الاعتماد التاني ما اشتغلش');
+    assert((final?.history ?? []).length === 3, `سجل الشهر ${(final?.history ?? []).length} مش ٣`);
+    // نسيب الشهر مفتوح للخطوات اللي بعده (البروفة بتكمل تكتب نوتة في نفس الشهر)
+    await reopenNoteMonth({ studentId, month, reason: 'البروفة بتكمل على نفس الشهر', actor });
+    const open = await getNoteMonth(studentId, month);
+    assert(open?.status === 'reopened', 'الشهر ما رجعش مفتوح للخطوات اللي بعده');
+    return `اعتماد ← قفل ← إعادة فتح بسبب ← اعتماد تاني · سجل ٣ أحداث · وبعدها مفتوح للاختبار`;
+  });
+
+  // ---------- ٤.٩) التحقق من أرقام التصدير ولوحة الحالة (RF-OPS-01/02/04) ----------
+  await step(4.9, 'التصدير بيتحقق من أرقامه ولوحة الحالة بتقرا الواقع', async () => {
+    await signIn('priest');
+    const file = {
+      collections: {
+        students: [{ id: 'a', data: {} }, { id: 'b', data: {} }],
+        enrollments: [{ id: 'e1', data: {} }],
+        attendance: [],
+        spiritualNotes: [],
+        termResults: [],
+        examResults: [
+          { id: 'x1', data: { subjectKey: 'liturgy', score: 40 } },
+          { id: 'x2', data: { subjectKey: 'liturgy', score: 35.5 } },
+          { id: 'x3', data: { subjectKey: 'bible', score: 20 } },
+        ],
+      },
+    };
+    const checks = computeChecks(file);
+    assert(checks.students === 2, `عدد الدارسين ${checks.students}`);
+    assert(checks.enrollments === 1, 'عدد التسجيلات غلط');
+    assert(checks.subjectSums.liturgy === 75.5, `مجموع مادة الطقسي ${checks.subjectSums.liturgy}`);
+    assert(checks.subjectSums.bible === 20, 'مجموع مادة الكتاب غلط');
+
+    const first = compareChecks(null, checks);
+    assert(first.verdict === 'first', 'أول نسخة ما اتقرأتش كأول نسخة');
+    const same = compareChecks(checks, checks);
+    assert(same.verdict === 'ok' && same.differences.length === 0, 'نسخة مطابقة ما اتقرأتش مطابقة');
+    const changed = compareChecks(checks, { ...checks, students: 3, subjectSums: { liturgy: 70 } });
+    assert(changed.verdict === 'changed', 'الفرق ما اتكشفش');
+    assert(changed.differences.length >= 2, `الفروق ${changed.differences.length} مش ٢`);
+
+    // تسجيل التصدير: بيتكتب مرة واحدة
+    const id = await logExport({
+      entry: {
+        by: uids.priest,
+        byName: 'القمص يوحنا',
+        savedTo: 'فلاشة أمين الخدمة',
+        documentCount: 3,
+        checks,
+        verdict: same.verdict,
+        differences: [],
+      },
+    });
+    assert(!!id, 'التصدير ما اتسجلش');
+    const last = await lastExportLog();
+    assert(last?.savedTo === 'فلاشة أمين الخدمة', 'آخر تصدير مش هو اللي اتسجل');
+
+    // لوحة الحالة: قراءات حقيقية، والحالة من نتايجها
+    const health = await healthReport();
+    assert(health.checks.length >= 4, `فحوصات الحالة ${health.checks.length}`);
+    assert(['ok', 'partial', 'down'].includes(health.state), `حالة غريبة: ${health.state}`);
+    assert(health.message.length > 10, 'رسالة الحالة فاضية');
+    return `أرقام مطابقة/مختلفة · التصدير اتسجل · الحالة: ${health.state}`;
   });
 
   await step(5, 'خفض حد الغياب المتقطع لـ٢ وحفظه', async () => {

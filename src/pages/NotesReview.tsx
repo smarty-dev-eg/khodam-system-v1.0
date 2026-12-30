@@ -1,11 +1,20 @@
 import { useEffect, useState } from 'react';
 import { useAuth } from '../lib/auth';
 import { useSettings } from '../lib/settings';
-import { listSubmittedNotes, reviewNote } from '../lib/data';
+import { listAllNotes, listStudents, listSubmittedNotes, reviewNote } from '../lib/data';
 import { arabicDate } from '../lib/dates';
 import { useToast } from '../components/Toast';
 import Modal from '../components/Modal';
-import type { SpiritualNote } from '../lib/types';
+import {
+  approveNoteMonth,
+  daysInMonth,
+  getNoteMonth,
+  NOTE_MONTH_STATUS_LABEL,
+  reopenNoteMonth,
+  type NoteMonthDoc,
+} from '../lib/noteMonths';
+import { currentMonth } from '../lib/reports';
+import type { SpiritualNote, Student } from '../lib/types';
 import Icon from '../components/Icon';
 
 export default function NotesReview() {
@@ -18,6 +27,24 @@ export default function NotesReview() {
   const [reviewText, setReviewText] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  // اعتماد الشهر (RF-SPN-08)
+  const [month, setMonth] = useState(currentMonth());
+  const [allNotes, setAllNotes] = useState<SpiritualNote[]>([]);
+  const [students, setStudents] = useState<Student[]>([]);
+  const [monthDocs, setMonthDocs] = useState<Record<string, NoteMonthDoc | null>>({});
+  const [reopenReason, setReopenReason] = useState('');
+  const [monthBusy, setMonthBusy] = useState(false);
+
+  const loadMonth = async (m: string) => {
+    const [notesAll, studentList] = await Promise.all([listAllNotes(), listStudents()]);
+    setAllNotes(notesAll);
+    setStudents(studentList);
+    const docs: Record<string, NoteMonthDoc | null> = {};
+    for (const st of studentList) {
+      docs[st.id] = await getNoteMonth(st.id, m).catch(() => null);
+    }
+    setMonthDocs(docs);
+  };
 
   const load = () => {
     setLoading(true);
@@ -28,6 +55,9 @@ export default function NotesReview() {
   };
 
   useEffect(load, []);
+  useEffect(() => {
+    loadMonth(month).catch((e: Error) => setError(e.message));
+  }, [month]);
 
   const decide = async (note: SpiritualNote, decision: 'reviewed' | 'draft') => {
     if (!profile) return;
@@ -43,6 +73,50 @@ export default function NotesReview() {
       setError((e as Error).message);
     } finally {
       setBusy(false);
+    }
+  };
+
+  const notesOf = (studentId: string) =>
+    allNotes.filter((n) => n.studentId === studentId && n.date && n.date.startsWith(month) && n.status !== 'draft');
+
+  const approveMonth = async (studentId: string) => {
+    if (!profile) return;
+    setMonthBusy(true);
+    setError(null);
+    try {
+      await approveNoteMonth({
+        studentId,
+        month,
+        notes: notesOf(studentId),
+        actor: { uid: profile.uid, name: profile.name },
+      });
+      toast.push('اتعتمد الشهر، وأرقامه اتقفلت.');
+      await loadMonth(month);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setMonthBusy(false);
+    }
+  };
+
+  const reopenMonth = async (studentId: string) => {
+    if (!profile) return;
+    setMonthBusy(true);
+    setError(null);
+    try {
+      await reopenNoteMonth({
+        studentId,
+        month,
+        reason: reopenReason,
+        actor: { uid: profile.uid, name: profile.name },
+      });
+      toast.push('اتفتح الشهر لإعادة الاعتماد.');
+      setReopenReason('');
+      await loadMonth(month);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setMonthBusy(false);
     }
   };
 
@@ -78,6 +152,93 @@ export default function NotesReview() {
           <p>أول ما دارس يقدّم نوتته هتظهر هنا.</p>
         </div>
       )}
+
+      <div className="card" style={{ marginTop: 16 }}>
+        <div className="card-title">
+          <Icon name="clipboard" />
+          اعتماد الشهر (RF-SPN-08)
+        </div>
+        <div className="gold-line" />
+        <p className="footnote" style={{ marginBottom: 10 }}>
+          اعتماد الشهر بيقفل أرقامه على سياسة الترم. التعديل بعده محتاج إعادة فتح بسبب مكتوب،
+          وبعدها اعتماد تاني — عشان مفيش رقم معتمد يتغيّر من غير أثر.
+        </p>
+        <div className="toolbar">
+          <label className="quick-eval-input" style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+            الشهر
+            <input type="month" value={month} onChange={(e) => setMonth(e.target.value)} />
+          </label>
+          <span className="footnote">أيام الشهر: {daysInMonth(month)}</span>
+        </div>
+        <div className="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>الدارس</th>
+                <th>أيام مسجّلة</th>
+                <th>النسبة</th>
+                <th>حالة الشهر</th>
+                <th> </th>
+              </tr>
+            </thead>
+            <tbody>
+              {students.map((st) => {
+                const own = notesOf(st.id);
+                const doc = monthDocs[st.id] ?? null;
+                const days = daysInMonth(month);
+                const percent = days > 0 ? Math.round((own.length / days) * 1000) / 10 : 0;
+                return (
+                  <tr key={st.id}>
+                    <td data-label="الدارس">
+                      <div className="staff-name">{st.name}</div>
+                      <div className="staff-sub">{st.code}</div>
+                    </td>
+                    <td data-label="أيام مسجّلة">{own.length}</td>
+                    <td data-label="النسبة">{percent}%</td>
+                    <td data-label="حالة الشهر">
+                      <span className={doc?.status === 'approved' ? 'badge badge-success' : 'badge badge-muted'}>
+                        {NOTE_MONTH_STATUS_LABEL[doc?.status ?? 'open']}
+                      </span>
+                    </td>
+                    <td data-label="إجراء">
+                      <div className="table-actions">
+                        {doc?.status !== 'approved' && (
+                          <button
+                            className="btn btn-primary btn-sm"
+                            disabled={monthBusy || own.length === 0}
+                            onClick={() => approveMonth(st.id)}
+                          >
+                            اعتماد الشهر
+                          </button>
+                        )}
+                        {doc?.status === 'approved' && (
+                          <button
+                            className="btn btn-outline btn-sm"
+                            disabled={monthBusy || !reopenReason.trim()}
+                            title={reopenReason.trim() ? 'إعادة فتح الشهر' : 'اكتب سبب إعادة الفتح الأول'}
+                            onClick={() => reopenMonth(st.id)}
+                          >
+                            إعادة فتح
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+        <div className="toolbar" style={{ marginTop: 10 }}>
+          <input
+            className="quick-eval-input"
+            placeholder="سبب إعادة الفتح (مطلوب لإعادة فتح شهر معتمد)"
+            value={reopenReason}
+            onChange={(e) => setReopenReason(e.target.value)}
+            style={{ minWidth: 320 }}
+          />
+        </div>
+      </div>
 
       {notes.length > 0 && (
         <div className="card">

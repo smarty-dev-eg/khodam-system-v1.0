@@ -326,6 +326,41 @@ service cloud.firestore {
       allow delete: if false; // INV-20: النوتة سجل روحي
     }
 
+    // ---------------- سجل التصدير (RF-OPS-02) ----------------
+    // كل تصدير بيتسجل: مين أخده، وامتى، وفين اتحفظ، ونتيجة التحقق من الأرقام.
+    // السجل بيتكتب مرة واحدة وما بيتعدلش ولا بيتمسح.
+    match /exportLog/{id} {
+      allow read: if isRole('priest') || isRole('developer');
+      allow create: if (isRole('priest') || isRole('developer') ||
+        isRole('amin')) && request.resource.data.by == request.auth.uid;
+      allow update, delete: if false; // INV-20: سجل التصدير
+    }
+
+    // ---------------- اعتماد الشهر للنوتة (RF-SPN-08) ----------------
+    // اعتماد الشهر بيقفل أرقامه: الاعتماد للأب الكاهن، وإعادة الفتح بسببه،
+    // ومفيش حذف — سجل الاعتماد بيفضل شاهد على اللي اتقفل وامتى.
+    match /noteMonths/{id} {
+      allow read: if isLeadership() || isRole('assistant') ||
+        (isRole('servant') && canReadStudent(resource.data.studentId)) ||
+        (isRole('student') && resource.data.studentId == profile().linkedId);
+      allow create: if isRole('priest') &&
+        request.resource.data.status == 'approved' &&
+        request.resource.data.approvedBy == request.auth.uid;
+      allow update: if
+        // إعادة فتح شهر معتمد بسبب مكتوب
+        (isRole('priest') &&
+         resource.data.status == 'approved' &&
+         request.resource.data.status == 'reopened' &&
+         request.resource.data.reopenReason is string &&
+         request.resource.data.reopenReason.size() > 0) ||
+        // اعتماد تاني بعد إعادة الفتح
+        (isRole('priest') &&
+         resource.data.status == 'reopened' &&
+         request.resource.data.status == 'approved' &&
+         request.resource.data.approvedBy == request.auth.uid);
+      allow delete: if false; // INV-20: سجل اعتماد الشهر
+    }
+
     // ---------------- أعمال السنة ----------------
     // درجة بند واحد لكل دارس في الترم. القراءة: القيادة والخادم المسؤول،
     // والدارس يقرا درجاته هو بس. الكتابة: أمين الخدمة/الأب الكاهن/مسؤول النظام،
