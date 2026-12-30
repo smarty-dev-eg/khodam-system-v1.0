@@ -4,8 +4,20 @@ import { useToast } from '../components/Toast';
 import { useAuth } from '../lib/auth';
 import { listBatches, listStudents } from '../lib/data';
 import {
-  IMPORT_KINDS, commitStudentImport, listImportedStudents, listImportRuns, previewStudents,
-  verifyImportedStudents, type ImportedStudentRow, type ImportPreview, type ImportRun,
+  IMPORT_FIELDS,
+  IMPORT_KINDS,
+  commitStudentImport,
+  dryRunReport,
+  listImportedStudents,
+  listImportRuns,
+  previewStudents,
+  previewWithMapping,
+  suggestMapping,
+  verifyImportedStudents,
+  type ColumnMapping,
+  type ImportedStudentRow,
+  type ImportPreview,
+  type ImportRun,
 } from '../lib/imports';
 import type { Role } from '../lib/types';
 
@@ -25,6 +37,11 @@ export default function ImportData() {
 
   const [fileName, setFileName] = useState('');
   const [preview, setPreview] = useState<ImportPreview | null>(null);
+  // ربط الأعمدة والاستيراد التجريبي (RF-IMP-01 / RF-IMP-03)
+  const [rawText, setRawText] = useState('');
+  const [mapping, setMapping] = useState<ColumnMapping>({});
+  const [headers, setHeaders] = useState<string[]>([]);
+  const [stage, setStage] = useState<'idle' | 'map' | 'preview'>('idle');
   const [runs, setRuns] = useState<ImportRun[]>([]);
   const [imported, setImported] = useState<ImportedStudentRow[]>([]);
   const [verifying, setVerifying] = useState(false);
@@ -72,7 +89,27 @@ export default function ImportData() {
     setFileName(file.name);
     setBusy(true);
     try {
-      setPreview(previewStudents(await file.text(), await context()));
+      const text = await file.text();
+      setRawText(text);
+      const guess = previewStudents(text, await context());
+      setHeaders(guess.headers);
+      setMapping(suggestMapping(guess.headers));
+      setPreview(guess);
+      setStage('map');
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  /** تطبيق المطابقة اللي اختارها المستخدم وإعادة المعاينة (المرحلة ٤). */
+  const applyMapping = async () => {
+    setBusy(true);
+    setError(null);
+    try {
+      setPreview(previewWithMapping(rawText, mapping, await context()));
+      setStage('preview');
     } catch (e) {
       setError((e as Error).message);
     } finally {
@@ -138,6 +175,64 @@ export default function ImportData() {
         </div>
       </div>
 
+      {stage !== 'idle' && headers.length > 0 && (
+        <div className="card" style={{ marginTop: 16 }}>
+          <div className="card-title">
+            <Icon name="layers" size={18} /> ربط الأعمدة (RF-IMP-01)
+          </div>
+          <div className="gold-line" />
+          <p className="card-note">
+            الأعمدة اللي في ملفك قصاد الحقول اللي في النظام. الاقتراح جاي من أسماء الأعمدة،
+            ولو غلط غيّره قبل ما تعمل معاينة.
+          </p>
+          <div className="table-wrap" style={{ marginTop: 10 }}>
+            <table>
+              <thead>
+                <tr>
+                  <th>الحقل في النظام</th>
+                  <th>العمود في ملفك</th>
+                </tr>
+              </thead>
+              <tbody>
+                {IMPORT_FIELDS.map((f) => (
+                  <tr key={f.key}>
+                    <td data-label="الحقل">
+                      {f.label}
+                      {f.required ? ' (مطلوب)' : ''}
+                    </td>
+                    <td data-label="العمود">
+                      <select
+                        className="quick-eval-input"
+                        aria-label={`عمود ${f.label}`}
+                        value={mapping[f.key] ?? ''}
+                        onChange={(e) =>
+                          setMapping((prev) => ({
+                            ...prev,
+                            [f.key]: e.target.value === '' ? null : Number(e.target.value),
+                          }))
+                        }
+                      >
+                        <option value="">— مش في الملف —</option>
+                        {headers.map((h, idx) => (
+                          <option key={`${h}-${idx}`} value={idx}>
+                            {h}
+                          </option>
+                        ))}
+                      </select>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <div className="btn-row" style={{ marginTop: 12 }}>
+            <button className="btn btn-primary" onClick={applyMapping} disabled={busy}>
+              طبّق المطابقة واعمل معاينة
+            </button>
+          </div>
+        </div>
+      )}
+
       {preview && (
         <div className="card" style={{ marginTop: 16 }}>
           <div className="card-title">
@@ -148,6 +243,16 @@ export default function ImportData() {
             {preview.rows.length} صف · {preview.valid.length} صالح · {preview.excluded.length} مستبعد ·{' '}
             {preview.needsReview.length} محتاج مراجعة
           </p>
+          {(() => {
+            const dry = dryRunReport(preview);
+            return (
+              <div className={dry.blocked ? 'warning-msg' : 'success-msg'} style={{ marginTop: 8 }}>
+                <b>الاستيراد التجريبي (RF-IMP-03):</b> هيتضاف {dry.willAdd} · مكرر {dry.duplicate} · بلا أصل{' '}
+                {dry.noSource} · محتاج مراجعة {dry.needsReview}.
+                {dry.blocked && ' الصف بلا أصل بيوقف العملية — صحّح الملف أو المطابقة الأول.'}
+              </div>
+            );
+          })()}
 
           {!!preview.excluded.length && (
             <>

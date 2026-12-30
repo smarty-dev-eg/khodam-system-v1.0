@@ -96,6 +96,72 @@ export function parseCsv(text: string): string[][] {
   return rows.filter((r) => r.some((c) => c.trim().length));
 }
 
+/**
+ * ربط الأعمدة (RF-IMP-01، المرحلة ٣): الملف بييجي بأسماء أعمدة مختلفة،
+ * فبنعرض على المستخدم كل عمود في ملفه قصاد الحقل اللي في النظام،
+ * وبنقترح مطابقة من الأسماء المعروفة، والقرار النهائي له.
+ */
+export const IMPORT_FIELDS: { key: string; label: string; required?: boolean }[] = [
+  { key: 'name', label: 'الاسم', required: true },
+  { key: 'code', label: 'الكود' },
+  { key: 'email', label: 'الإيميل' },
+  { key: 'phone', label: 'التليفون' },
+  { key: 'batch', label: 'الدفعة' },
+  { key: 'servant', label: 'الخادم' },
+  { key: 'status', label: 'الحالة' },
+];
+
+export type ColumnMapping = Record<string, number | null>;
+
+/** اقتراح مطابقة من أسماء الأعمدة المعروفة (المستخدم بيقدر يغيّرها). */
+export function suggestMapping(headers: string[]): ColumnMapping {
+  const mapping: ColumnMapping = {};
+  for (const field of IMPORT_FIELDS) mapping[field.key] = null;
+  // ١) مطابقة بالاسم بالظبط
+  headers.forEach((h, idx) => {
+    const key = HEADER_ALIASES[h.trim()] ?? h.trim();
+    if (IMPORT_FIELDS.some((f) => f.key === key) && mapping[key] === null) mapping[key] = idx;
+  });
+  // ٢) لو لسه فيه حقل بلا عمود: مطابقة بالاحتواء («اسم الدارس» = الاسم)
+  for (const field of IMPORT_FIELDS) {
+    if (mapping[field.key] !== null) continue;
+    const aliases = Object.entries(HEADER_ALIASES)
+      .filter(([, key]) => key === field.key)
+      .map(([alias]) => alias);
+    const idx = headers.findIndex((h, i) => {
+      if (Object.values(mapping).includes(i)) return false;
+      const text = h.trim();
+      return aliases.some((a) => text.includes(a));
+    });
+    if (idx >= 0) mapping[field.key] = idx;
+  }
+  return mapping;
+}
+
+export interface DryRunReport {
+  willAdd: number;
+  duplicate: number;
+  noSource: number;
+  needsReview: number;
+  blocked: boolean;
+  /** الصف بلا أصل بيوقف العملية (RF-IMP-04) */
+  blockers: RowIssue[];
+}
+
+/** تقرير الاستيراد التجريبي (RF-IMP-03): بيقول هيتضاف كام وهيتكرر كام قبل أي كتابة. */
+export function dryRunReport(preview: ImportPreview): DryRunReport {
+  const duplicate = preview.excluded.filter((e) => e.reason.includes('مستخدم بالفعل') || e.reason.includes('مسجل بالفعل')).length;
+  const noSource = preview.excluded.filter((e) => e.reason.includes('من غير')).length;
+  return {
+    willAdd: preview.valid.length,
+    duplicate,
+    noSource,
+    needsReview: preview.needsReview.length,
+    blocked: noSource > 0,
+    blockers: preview.excluded.filter((e) => e.reason.includes('من غير')),
+  };
+}
+
 const HEADER_ALIASES: Record<string, string> = {
   الاسم: 'name',
   اسم: 'name',
@@ -138,6 +204,36 @@ export interface ImportContext {
   batchNames: { id: string; name: string }[];
 }
 
+/**
+ * معاينة بمطابقة أعمدة يحددها المستخدم. أي حقل مطلوب بلا عمود = الصف بلا أصل،
+ * والعملية بتتوقف بدل ما تدخل بيانات ناقصة بصمت (RF-IMP-04).
+ */
+export function previewWithMapping(text: string, mapping: ColumnMapping, ctx: ImportContext): ImportPreview {
+  const table = parseCsv(text);
+  if (!table.length) return { headers: [], rows: [], valid: [], excluded: [], needsReview: [] };
+  const rawHeaders = table[0].map((h) => h.trim());
+  const missingRequired = IMPORT_FIELDS.filter((f) => f.required && (mapping[f.key] === null || mapping[f.key] === undefined));
+  const rows: ParsedRow[] = table.slice(1).map((cells, i) => {
+    const values: Record<string, string> = {};
+    for (const field of IMPORT_FIELDS) {
+      const idx = mapping[field.key];
+      values[field.key] = idx === null || idx === undefined ? '' : (cells[idx] ?? '').trim();
+    }
+    return { line: i + 2, values };
+  });
+  if (missingRequired.length) {
+    // مفيش عمود للاسم: كل الصفوف بلا أصل، والعملية متوقفة
+    return {
+      headers: rawHeaders,
+      rows,
+      valid: [],
+      excluded: rows.map((r) => ({ line: r.line, reason: `من غير ${missingRequired.map((f) => f.label).join(' / ')}` })),
+      needsReview: [],
+    };
+  }
+  return validateRows(rows, ctx, rawHeaders);
+}
+
 /** المراحل ٣–٧: معاينة، تحقق، تكرار، تعارض، والسجلات اللي محتاجة مراجعة. */
 export function previewStudents(text: string, ctx: ImportContext): ImportPreview {
   const table = parseCsv(text);
@@ -151,6 +247,10 @@ export function previewStudents(text: string, ctx: ImportContext): ImportPreview
     return { line: i + 2, values };
   });
 
+  return validateRows(rows, ctx, headers);
+}
+
+function validateRows(rows: ParsedRow[], ctx: ImportContext, headers: string[]): ImportPreview {
   const excluded: RowIssue[] = [];
   const needsReview: RowIssue[] = [];
   const valid: ParsedRow[] = [];

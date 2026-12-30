@@ -84,6 +84,7 @@ import {
 import { SERVICE_ROLE_GROUPS, serviceRoleLabel } from '../src/lib/serviceRoles';
 import type { AttendanceRecord } from '../src/lib/types';
 import { moveStudentState } from '../src/lib/studentState';
+import { dryRunReport, previewStudents, previewWithMapping, suggestMapping } from '../src/lib/imports';
 import {
   approveNoteMonth,
   getNoteMonth,
@@ -633,6 +634,36 @@ async function main() {
     assert(['ok', 'partial', 'down'].includes(health.state), `حالة غريبة: ${health.state}`);
     assert(health.message.length > 10, 'رسالة الحالة فاضية');
     return `أرقام مطابقة/مختلفة · التصدير اتسجل · الحالة: ${health.state}`;
+  });
+
+  // ---------- ٤.١٠) ربط الأعمدة والاستيراد التجريبي (RF-IMP-01/03/04) ----------
+  await step(4.10, 'الاستيراد: مطابقة أعمدة، تقرير تجريبي، والصف بلا أصل بيوقف العملية', async () => {
+    const ctx = { existingStudents: [], batchNames: [{ id: 'batch-current', name: 'دفعة ٢٠٢٧' }] };
+    const csv = ['اسم الدارس,كود,الإيميل,ملاحظات', 'دارس أ,K1,a@x.test,', 'دارس ب,K2,b@x.test,'].join('\n');
+    const guess = previewStudents(csv, ctx);
+    assert(guess.headers.length === 4, `الأعمدة ${guess.headers.length} مش ٤`);
+    const mapping = suggestMapping(guess.headers);
+    assert(mapping.name === 0, 'اقتراح عمود الاسم غلط');
+    assert(mapping.code === 1 && mapping.email === 2, 'اقتراح الكود/الإيميل غلط');
+
+    const mapped = previewWithMapping(csv, mapping, ctx);
+    assert(mapped.valid.length === 2, `الصالح بعد المطابقة ${mapped.valid.length} مش ٢`);
+    const dry = dryRunReport(mapped);
+    assert(dry.willAdd === 2 && dry.duplicate === 0 && dry.noSource === 0, 'تقرير الاستيراد التجريبي غلط');
+    assert(!dry.blocked, 'العملية اتوقفت من غير سبب');
+
+    // مفيش عمود للاسم → كل الصفوف بلا أصل والعملية متوقفة (RF-IMP-04)
+    const noName = previewWithMapping(csv, { ...mapping, name: null }, ctx);
+    const dry2 = dryRunReport(noName);
+    assert(dry2.blocked, 'الصف بلا أصل ما وقفش العملية');
+    assert(dry2.noSource === 2, `الصفوف بلا أصل ${dry2.noSource} مش ٢`);
+
+    // تكرار داخل نفس الملف
+    const dupCsv = ['الاسم,الكود', 'دارس أ,K1', 'دارس أ تاني,K1'].join('\n');
+    const dup = previewWithMapping(dupCsv, suggestMapping(['الاسم', 'الكود']), ctx);
+    const dry3 = dryRunReport(dup);
+    assert(dry3.duplicate === 1, `المكرر ${dry3.duplicate} مش ١`);
+    return `مطابقة ٤ أعمدة · تقرير تجريبي · منع الصف بلا أصل · كشف تكرار الكود`;
   });
 
   await step(5, 'خفض حد الغياب المتقطع لـ٢ وحفظه', async () => {
