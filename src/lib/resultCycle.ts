@@ -1,4 +1,4 @@
-import { collection, doc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
+import { collection, doc, getDoc, getDocs, query, serverTimestamp, setDoc, where } from 'firebase/firestore';
 import { db } from './firebase';
 import { notifyRole, notifyUser } from './notifications';
 import { completeAttemptsForTerm } from './attempts';
@@ -28,6 +28,40 @@ export interface ResultRow {
   reasons: string[];
 }
 
+/**
+ * آلة حالة النتيجة (RF-RES-04 / §6.3):
+ * مسودة ← محسوبة ← مراجَعة ← معتمدة ← منشورة، والتعديل بعد الاعتماد بيرجّعها
+ * «معاد حسابها» وتحتاج مراجعة واعتماد تاني. كل انتقال بيتسجل في `history`
+ * باسم صاحبه ووقته — مفيش تعديل صامت على رقم معتمد (INV-03).
+ */
+export type ResultStatus = 'draft' | 'computed' | 'reviewed' | 'approved' | 'published' | 'recomputed';
+
+export const RESULT_STATUS_LABEL: Record<ResultStatus, string> = {
+  draft: 'مسودة',
+  computed: 'محسوبة',
+  reviewed: 'مراجَعة',
+  approved: 'معتمدة',
+  published: 'منشورة',
+  recomputed: 'معاد حسابها',
+};
+
+export interface ResultHistoryEntry {
+  from: ResultStatus;
+  to: ResultStatus;
+  by: string;
+  byName?: string;
+  at?: unknown;
+  reason?: string;
+}
+
+/** رمز رفض مطلوب في الوثيقة (§6.3). */
+export class ResultStateError extends Error {
+  constructor(public code: string, message: string) {
+    super(message);
+    this.name = 'ResultStateError';
+  }
+}
+
 export interface ResultCounts {
   total: number;
   pass: number;
@@ -43,10 +77,11 @@ export interface ResultCycleDoc {
   batchId: string;
   batchName?: string;
   version: number;
-  status: 'draft' | 'approved';
+  status: ResultStatus;
   rows: ResultRow[];
   counts: ResultCounts;
   note?: string;
+  history?: ResultHistoryEntry[];
   submittedBy: string;
   submittedByName?: string;
   submittedAt?: unknown;
@@ -106,6 +141,28 @@ export async function listResultCyclesForTerm(termId: string): Promise<ResultCyc
 }
 
 /** كل المسودات المنتظرة اعتماد، في أي ترم أو دفعة. */
+/**
+ * كل النسخ اللي لسه في الطريق للاعتماد (مسودة/محسوبة/مراجَعة/معاد حسابها).
+ * مركز الاعتماد بيعرضها كلها عشان الأب يشوف النسخة وصلت لفين،
+ * بس زرار الاعتماد بيفتح على «مراجَعة» أو «معاد حسابها» بس (RF-RES-04).
+ */
+export async function listResultCyclesInReview(): Promise<ResultCycleDoc[]> {
+  const snap = await getDocs(
+    query(
+      collection(db, 'termResults'),
+      where('status', 'in', ['draft', 'computed', 'reviewed', 'recomputed']),
+    ),
+  );
+  return snap.docs
+    .map((d) => ({ id: d.id, ...(d.data() as Omit<ResultCycleDoc, 'id'>) }))
+    .sort((a, b) => `${a.termId}${a.batchId}${a.version}`.localeCompare(`${b.termId}${b.batchId}${b.version}`));
+}
+
+/** النسخ الجاهزة لقرار الأب الكاهن بس. */
+export function readyForApproval(rows: ResultCycleDoc[]): ResultCycleDoc[] {
+  return rows.filter((r) => r.status === 'reviewed' || r.status === 'recomputed');
+}
+
 export async function listPendingResultDrafts(): Promise<ResultCycleDoc[]> {
   const snap = await getDocs(query(collection(db, 'termResults'), where('status', '==', 'draft')));
   return snap.docs
@@ -185,22 +242,120 @@ export async function submitResults(input: SubmitInput): Promise<string> {
   return id;
 }
 
-/** اعتماد النتائج — بيقفل النسخة وبيبلّغ اللي أرسلها. */
+/**
+ * انتقالات آلة الحالة — كل انتقال بيفحص الحالة اللي قبله ويضيف سطر في `history`.
+ * الرفض برمز واضح: `NOT_REVIEWED` لما الاعتماد يجي قبل المراجعة،
+ * و`STALE_STATE` للاعتماد المكرر، و`RESULT_STATE_INVALID` لأي انتقال مش مرسوم.
+ */
+function assertTransition(row: ResultCycleDoc, allowed: ResultStatus[], next: ResultStatus): void {
+  if (row.status === next) {
+    throw new ResultStateError('STALE_STATE', 'النسخة دي في الحالة دي خلاص — اقرا تاني قبل ما تكرر.');
+  }
+  if (!allowed.includes(row.status)) {
+    const code = next === 'approved' ? 'NOT_REVIEWED' : 'RESULT_STATE_INVALID';
+    throw new ResultStateError(
+      code,
+      `مش مسموح الانتقال من «${RESULT_STATUS_LABEL[row.status]}» لـ«${RESULT_STATUS_LABEL[next]}».`,
+    );
+  }
+}
+
+async function moveTo(
+  row: ResultCycleDoc,
+  next: ResultStatus,
+  allowed: ResultStatus[],
+  actor: { uid: string; name: string },
+  extra: Record<string, unknown> = {},
+  reason?: string,
+): Promise<void> {
+  assertTransition(row, allowed, next);
+  // اقرا النسخة الطازجة الأول: لو حد سبقك في نفس الانتقال، ارفض برمز واضح
+  // بدل ما قاعدة البيانات ترفض بصلاحية غامضة (RF-RES-04).
+  const fresh = await getDoc(doc(db, 'termResults', row.id));
+  if (fresh.exists() && (fresh.data() as { status?: ResultStatus }).status !== row.status) {
+    throw new ResultStateError(
+      'STALE_STATE',
+      'حد تاني حرّك النسخة دي قبل كده. حدّث الصفحة وشوف حالتها الحالية.',
+    );
+  }
+  const entry: ResultHistoryEntry = {
+    from: row.status,
+    to: next,
+    by: actor.uid,
+    byName: actor.name,
+    at: new Date().toISOString(),
+    ...(reason ? { reason } : {}),
+  };
+  await setDoc(
+    doc(db, 'termResults', row.id),
+    {
+      status: next,
+      history: [...(row.history ?? []), entry],
+      updatedAt: serverTimestamp(),
+      ...extra,
+    },
+    { merge: true },
+  );
+}
+
+/** مسودة ← محسوبة: المحرك حسب الأرقام وسجلها. */
+export async function computeResults(
+  row: ResultCycleDoc,
+  actor: { uid: string; name: string },
+): Promise<void> {
+  await moveTo(row, 'computed', ['draft', 'recomputed'], actor, {
+    computedBy: actor.uid,
+    computedByName: actor.name,
+    computedAt: serverTimestamp(),
+  });
+}
+
+/** محسوبة ← مراجَعة: الكنترول راجع الدرجات (مش اعتماد). */
+export async function reviewResults(
+  row: ResultCycleDoc,
+  actor: { uid: string; name: string },
+): Promise<void> {
+  await moveTo(row, 'reviewed', ['computed', 'recomputed'], actor, {
+    reviewedBy: actor.uid,
+    reviewedByName: actor.name,
+    reviewedAt: serverTimestamp(),
+  });
+}
+
+/** معتمدة ← منشورة: بقت متاحة للدارس والطبع. */
+export async function publishResults(
+  row: ResultCycleDoc,
+  actor: { uid: string; name: string },
+): Promise<void> {
+  await moveTo(row, 'published', ['approved'], actor, {
+    publishedBy: actor.uid,
+    publishedByName: actor.name,
+    publishedAt: serverTimestamp(),
+  });
+}
+
+/** معتمدة ← معاد حسابها: تصحيح بعد الاعتماد، ويحتاج مراجعة واعتماد تاني. */
+export async function recomputeResults(
+  row: ResultCycleDoc,
+  actor: { uid: string; name: string },
+  reason: string,
+): Promise<void> {
+  if (!reason.trim() || reason.trim().length < 6) {
+    throw new ResultStateError('REASON_REQUIRED', 'اكتب سبب إعادة الحساب (٦ حروف على الأقل).');
+  }
+  await moveTo(row, 'recomputed', ['approved', 'published'], actor, {}, reason.trim());
+}
+
+/** اعتماد النتائج — لازم تكون مراجَعة، وبيفتح المحاولات المعلقة. */
 export async function approveResults(
   row: ResultCycleDoc,
   actor: { uid: string; name: string },
 ): Promise<void> {
-  await setDoc(
-    doc(db, 'termResults', row.id),
-    {
-      status: 'approved',
-      approvedBy: actor.uid,
-      approvedByName: actor.name,
-      approvedAt: serverTimestamp(),
-      updatedAt: serverTimestamp(),
-    },
-    { merge: true },
-  );
+  await moveTo(row, 'approved', ['reviewed', 'recomputed'], actor, {
+    approvedBy: actor.uid,
+    approvedByName: actor.name,
+    approvedAt: serverTimestamp(),
+  });
 
   // المحاولة بتخلص بس لما النتائج تتعمد — مش أول ما الدرجات تتكتب.
   await completeAttemptsForTerm(

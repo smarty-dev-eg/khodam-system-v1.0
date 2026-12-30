@@ -29,7 +29,15 @@ import { createBatch, createBatchGroup, listBatchGroups, assignStudentGroup } fr
 import { saveServantRecord, listBatches } from '../src/lib/data';
 import { evaluateTerm } from '../src/lib/eligibility';
 import { resolveExamSettings } from '../src/lib/exams';
-import { snapshotRows, submitResults, approveResults, listPendingResultDrafts } from '../src/lib/resultCycle';
+import {
+  snapshotRows,
+  submitResults,
+  approveResults,
+  computeResults,
+  reviewResults,
+  listPendingResultDrafts,
+  listResultCyclesInReview,
+} from '../src/lib/resultCycle';
 import type { AppUser, SpiritualNote } from '../src/lib/types';
 
 const PASS = 'Passw0rd!2027';
@@ -75,6 +83,7 @@ async function main() {
     ['developer', 'مسؤول النظام'],
     ['priest', 'القمص يوحنا'],
     ['amin', 'مينا فايز'],
+    ['assistant', 'مسؤول الكنترول'],
     ['servant', 'بيشوي سمير'],
   ] as const) {
     const email = `${role}@first-day.test`;
@@ -272,10 +281,26 @@ async function main() {
       actor: { uid: users.amin.uid, name: users.amin.name },
     });
 
+    // المسودة مش جاهزة للاعتماد قبل المراجعة (RF-RES-04)
     await signIn('priest');
     const pending = await listPendingResultDrafts();
     assert(pending.length === 1, 'المسودة مش مستنية اعتماد الأب');
-    await approveResults(pending[0], { uid: users.priest.uid, name: users.priest.name });
+    let refused = '';
+    try {
+      await approveResults(pending[0], { uid: users.priest.uid, name: users.priest.name });
+    } catch (e) {
+      refused = (e as { code?: string }).code ?? '';
+    }
+    assert(refused === 'NOT_REVIEWED', `اعتماد المسودة قبل المراجعة ما اترفضش: ${refused}`);
+    await signIn('amin');
+    const draft = (await listPendingResultDrafts())[0];
+    await computeResults(draft, { uid: users.amin.uid, name: users.amin.name });
+    await signIn('assistant');
+    const computed = (await listPendingResultDrafts())[0];
+    await reviewResults(computed, { uid: users.assistant.uid, name: users.assistant.name });
+    await signIn('priest');
+    const reviewed = (await listResultCyclesInReview()).find((c) => c.status === 'reviewed')!;
+    await approveResults(reviewed, { uid: users.priest.uid, name: users.priest.name });
     const approved = await getDocs(
       query(collection(db, 'termResults'), where('status', '==', 'approved')),
     );

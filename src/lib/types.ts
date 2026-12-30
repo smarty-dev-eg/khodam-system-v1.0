@@ -221,6 +221,11 @@ export interface Servant {
   email: string;
   /** نوع الحساب زي ما الاستمارة بتسميه */
   accountType: string;
+  /**
+   * دور الخدمة من تصنيف صاحب الخدمة (١٢ دور في ٣ مجموعات) — تكليف مش فئة،
+   * فأي خادم ممكن يتكلف أي دور، والصلاحية الفعلية من `roles` و`permissions`.
+   */
+  serviceRole?: string;
   accountStatus: 'active' | 'pending' | 'suspended';
   mfa: boolean;
   subjects: string[];

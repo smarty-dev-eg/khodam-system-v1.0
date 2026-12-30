@@ -6,7 +6,9 @@ import { listBooks, listPendingDrafts, approveSchedule, type BookOption, type Ex
 import { listPendingRequests, listRecentAudit, type AuditEntry, type MarkRequest } from '../lib/markRequests';
 import {
   approveResults,
-  listPendingResultDrafts,
+  listResultCyclesInReview,
+  readyForApproval,
+  RESULT_STATUS_LABEL,
   type ResultCycleDoc,
 } from '../lib/resultCycle';
 import { currentMonth, monthOf, notesOverview } from '../lib/reports';
@@ -62,7 +64,7 @@ export default function ApprovalCenter() {
         listPendingDrafts(),
         listPendingRequests(),
         isPriest ? listRecentAudit(15) : Promise.resolve([] as AuditEntry[]),
-        listPendingResultDrafts(),
+        listResultCyclesInReview(),
         listAllNotes(),
         listStudents(),
       ]);
@@ -143,8 +145,8 @@ export default function ApprovalCenter() {
           <div className="lbl">جداول مستنية اعتماد</div>
         </div>
         <div className="stat-card">
-          <div className="num">{resultDrafts.length}</div>
-          <div className="lbl">نتائج مستنية اعتماد</div>
+          <div className="num">{readyForApproval(resultDrafts).length}</div>
+          <div className="lbl">نتائج مستنية قرارك</div>
         </div>
         <div className="stat-card">
           <div className="num">{requests.length}</div>
@@ -235,7 +237,10 @@ export default function ApprovalCenter() {
               جنب كل ترم ملخص النوتة: كام دارس نوتته ناقصة، وكام نوتة مستنية مراجعة، وكام اتعتمدت.
             </p>
             {resultDrafts.length === 0 ? (
-              <p className="card-note">مفيش نتائج مستنية. أول ما أمين الخدمة يبعت نتائج ترم للاعتماد بتظهر هنا.</p>
+              <p className="card-note">
+                مفيش نتائج في الطريق. أول ما أمين الخدمة يبعت نتائج ترم بتظهر هنا، وبتتحوّل لقرارك
+                بعد ما الكنترول يراجعها.
+              </p>
             ) : (
               <div className="table-wrap">
                 <table>
@@ -247,6 +252,7 @@ export default function ApprovalCenter() {
                       <th>الدارسين</th>
                       <th>ناجح / راسب / لسه</th>
                       <th>بعتها</th>
+                      <th>حالة النسخة</th>
                       <th>الموقف الروحي</th>
                       <th> </th>
                     </tr>
@@ -262,6 +268,17 @@ export default function ApprovalCenter() {
                           {d.counts.pass} / {d.counts.fail} / {d.counts.pending}
                         </td>
                         <td data-label="بعتها">{d.submittedByName || '—'}</td>
+                        <td data-label="حالة النسخة">
+                          <span
+                            className={
+                              d.status === 'reviewed' || d.status === 'recomputed'
+                                ? 'badge badge-success'
+                                : 'badge badge-muted'
+                            }
+                          >
+                            {RESULT_STATUS_LABEL[d.status]}
+                          </span>
+                        </td>
                         <td data-label="الموقف الروحي">
                           {(() => {
                             const n = noteSummaryFor(d);
@@ -277,7 +294,7 @@ export default function ApprovalCenter() {
                             <Link className="btn-icon" to="/app/result" title="افتح النتائج" aria-label="افتح النتائج">
                               <Icon name="search" size={16} />
                             </Link>
-                            {isPriest && (
+                            {isPriest && (d.status === 'reviewed' || d.status === 'recomputed') && (
                               <button
                                 className="btn-icon ok"
                                 title="اعتماد النتائج"

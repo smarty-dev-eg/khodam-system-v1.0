@@ -390,26 +390,53 @@ service cloud.firestore {
     // وبعد الاعتماد النسخة مقفولة — التعديل بيبقى نسخة جديدة برقم أكبر.
     // الأرقام جوه الصفوف صورة من الحساب وقت الإرسال، والقواعد بتمنع تغييرها
     // وقت الاعتماد، فالمعتمد شاهد على اللي اتسلّم بالظبط.
+    // آلة حالة النتيجة (RF-RES-04): مسودة ← محسوبة ← مراجَعة ← معتمدة ← منشورة،
+    // والتعديل بعد الاعتماد بيرجعها «معاد حسابها» بمراجعة واعتماد جديدين.
+    // الأرقام (rows/counts) ما بتتغيّرش في أي انتقال — إلا عند إعادة الحساب.
     match /termResults/{id} {
       allow read: if isServant();
       allow create: if isRole('amin') &&
         request.resource.data.status == 'draft' &&
         request.resource.data.submittedBy == request.auth.uid;
-      allow update: if resource.data.status == 'draft' && (
-        (isRole('amin') &&
-         request.resource.data.status == 'draft' &&
-         request.resource.data.version == resource.data.version &&
-         request.resource.data.termId == resource.data.termId &&
-         request.resource.data.batchId == resource.data.batchId) ||
-        (isRole('priest') &&
-         request.resource.data.status == 'approved' &&
-         request.resource.data.rows == resource.data.rows &&
-         request.resource.data.counts == resource.data.counts &&
-         request.resource.data.version == resource.data.version &&
-         request.resource.data.termId == resource.data.termId &&
-         request.resource.data.batchId == resource.data.batchId &&
-         request.resource.data.submittedBy == resource.data.submittedBy)
-      );
+      allow update: if
+        request.resource.data.version == resource.data.version &&
+        request.resource.data.termId == resource.data.termId &&
+        request.resource.data.batchId == resource.data.batchId &&
+        request.resource.data.submittedBy == resource.data.submittedBy &&
+        (
+          // الأمين: مسودة ← محسوبة
+          (isRole('amin') &&
+           resource.data.status == 'draft' &&
+           request.resource.data.status == 'computed' &&
+           request.resource.data.computedBy == request.auth.uid &&
+           request.resource.data.rows == resource.data.rows &&
+           request.resource.data.counts == resource.data.counts) ||
+          // الكنترول/المساعد: محسوبة أو معاد حسابها ← مراجَعة
+          (isRole('assistant') &&
+           resource.data.status in ['computed', 'recomputed'] &&
+           request.resource.data.status == 'reviewed' &&
+           request.resource.data.reviewedBy == request.auth.uid &&
+           request.resource.data.rows == resource.data.rows &&
+           request.resource.data.counts == resource.data.counts) ||
+          // الأب الكاهن: مراجَعة أو معاد حسابها ← معتمدة
+          (isRole('priest') &&
+           resource.data.status in ['reviewed', 'recomputed'] &&
+           request.resource.data.status == 'approved' &&
+           request.resource.data.approvedBy == request.auth.uid &&
+           request.resource.data.rows == resource.data.rows &&
+           request.resource.data.counts == resource.data.counts) ||
+          // الأب الكاهن: إعادة حساب بعد الاعتماد (سبب مكتوب، والأرقام ممكن تتغير)
+          (isRole('priest') &&
+           resource.data.status in ['approved', 'published'] &&
+           request.resource.data.status == 'recomputed' &&
+           request.resource.data.history.size() == resource.data.history.size() + 1) ||
+          // الأمين أو الأب: نشر النتائج المعتمدة
+          ((isRole('amin') || isRole('priest')) &&
+           resource.data.status == 'approved' &&
+           request.resource.data.status == 'published' &&
+           request.resource.data.rows == resource.data.rows &&
+           request.resource.data.counts == resource.data.counts)
+        );
       allow delete: if false; // INV-20: نسخة النتيجة سجل معتمد
     }
 

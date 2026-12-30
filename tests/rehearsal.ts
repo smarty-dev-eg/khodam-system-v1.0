@@ -20,6 +20,8 @@ import {
   saveNote,
   getStudent,
   listSubmittedNotes,
+  listServantRecords,
+  saveServantRecord,
 } from '../src/lib/data';
 import { loadSettings, type Settings } from '../src/lib/settings';
 import { DEFAULT_GRADE_BANDS, DEFAULT_GRADE_SETTINGS, gradeFor, rankWithin, validateGradeBands } from '../src/lib/grades';
@@ -69,10 +71,15 @@ import { maybeRaiseAbsenceAlert, standingFor } from '../src/lib/absence';
 import { approveSchedule, listSchedulesForTerm, nextVersion, saveDraft } from '../src/lib/examSchedule';
 import {
   approveResults,
+  computeResults,
   listResultCyclesForTerm,
   nextVersion as nextResultVersion,
+  publishResults,
+  recomputeResults,
+  reviewResults,
   submitResults,
 } from '../src/lib/resultCycle';
+import { SERVICE_ROLE_GROUPS, serviceRoleLabel } from '../src/lib/serviceRoles';
 import { evaluateTerm, missingNoteMonths } from '../src/lib/eligibility';
 import { listCourseworkForTerm, computeCoursework } from '../src/lib/coursework';
 import { listExamResultsForTerm, resolveExamSettings, computeExamSummary } from '../src/lib/exams';
@@ -109,6 +116,7 @@ const USERS = [
   { role: 'developer', email: 'dev@rehearsal.test', name: 'مسؤول النظام' },
   { role: 'priest', email: 'priest@rehearsal.test', name: 'القمص يوحنا' },
   { role: 'amin', email: 'amin@rehearsal.test', name: 'مينا فايز' },
+  { role: 'assistant', email: 'control@rehearsal.test', name: 'مسؤول الكنترول' },
   { role: 'servant', email: 'servant@rehearsal.test', name: 'بيشوي سمير' },
 ] as const;
 const PASS = 'Passw0rd!2027';
@@ -313,6 +321,41 @@ async function main() {
   });
 
   // ---------- ٥) خفض حد الغياب ----------
+  // ---------- ٤.٥) دور الخدمة (١٣ دور في ٣ مجموعات) ----------
+  await step(4.5, 'دور الخدمة: ١٢ دور خدمة في ٣ مجموعات بيتحفظ ويرجع من السجل', async () => {
+    await signIn('priest');
+    const actor = { uid: uids.priest, name: 'القمص يوحنا' };
+    const roleKeys = SERVICE_ROLE_GROUPS.flatMap((g) => g.roles.map((r) => r.key));
+    assert(roleKeys.length === 12, `عدد أدوار الخدمة ${roleKeys.length} مش ١٢`);
+    assert(SERVICE_ROLE_GROUPS.length === 4, `المجموعات ${SERVICE_ROLE_GROUPS.length} مش ٤`);
+    assert(SERVICE_ROLE_GROUPS[3].title === 'مراقب', 'مجموعة المراقب مش في الآخر');
+    const id = await saveServantRecord(
+      {
+        name: 'خادم اختبار الدور',
+        email: 'role@rehearsal.test',
+        phone: '01000000999',
+        code: '',
+        accountType: 'servant',
+        serviceRole: 'familyLead',
+        accountStatus: 'active',
+        subjects: [],
+        roles: ['servant'],
+        scope: 'assigned',
+        scopeTargets: [],
+        permissions: {},
+      } as never,
+      actor.uid,
+    );
+    const saved = (await listServantRecords()).find((r) => r.id === id)!;
+    assert(saved.serviceRole === 'familyLead', `الدور ما اتحفظش: ${saved.serviceRole}`);
+    assert(serviceRoleLabel('familyLead') === 'مسؤول أسرة/دفعة', 'اسم الدور العربي مش مظبوط');
+    assert(serviceRoleLabel(undefined) === '—' || serviceRoleLabel(undefined).length > 0, 'الدور الفاضي مالوش عرض');
+    await saveServantRecord({ ...saved, serviceRole: 'observer' } as never, actor.uid);
+    const again = (await listServantRecords()).find((r) => r.id === id)!;
+    assert(again.serviceRole === 'observer', 'تغيير الدور ما اتحفظش');
+    return `١٢ دور · ٤ مجموعات · حفظ وتغيير «دور الخدمة» اشتغل`;
+  });
+
   await step(5, 'خفض حد الغياب المتقطع لـ٢ وحفظه', async () => {
     await signIn('priest');
     const s = await loadSettings();
@@ -1683,28 +1726,90 @@ async function main() {
   });
 
   // ---------- ١٤) الاعتماد ----------
-  await step(14, 'اعتماد النتائج (أب) → المحاولات بقت خلصت', async () => {
-    // §18.6: مسؤول النظام ممنوع يعتمد نتائج — الاعتماد للأب الكاهن بس.
+  await step(14, 'آلة حالة النتيجة: مسودة ← محسوبة ← مراجَعة ← معتمدة ← منشورة + إعادة حساب', async () => {
+    // مسؤول النظام ممنوع يعتمد — حتى لو نادى الدالة مباشرة
     await signIn('developer');
     let devDenied = false;
     try {
-      const drafts = (await listResultCyclesForTerm('2026-T1')).filter((c) => c.status === 'draft');
-      await approveResults(drafts[0], { uid: uids.developer, name: 'مسؤول النظام' });
+      const all = await listResultCyclesForTerm('2026-T1');
+      await approveResults(all.find((c) => c.id === cycleId)!, { uid: uids.developer, name: 'مسؤول النظام' });
     } catch {
       devDenied = true;
     }
     assert(devDenied, 'مسؤول النظام قدر يعتمد النتائج');
 
+    // اعتماد قبل المراجعة لازم يترفض برمز NOT_REVIEWED
     await signIn('priest');
-    const cycles = await listResultCyclesForTerm('2026-T1');
-    const draft = cycles.find((c) => c.id === cycleId)!;
-    await approveResults(draft, { uid: uids.priest, name: 'القمص يوحنا' });
-    const after = (await listResultCyclesForTerm('2026-T1')).find((c) => c.id === cycleId)!;
-    assert(after.status === 'approved', 'الاعتماد ما اتحفظش');
+    let notReviewed = '';
+    try {
+      const all = await listResultCyclesForTerm('2026-T1');
+      await approveResults(all.find((c) => c.id === cycleId)!, { uid: uids.priest, name: 'القمص يوحنا' });
+    } catch (e) {
+      notReviewed = (e as { code?: string }).code ?? (e as Error).message;
+    }
+    assert(notReviewed === 'NOT_REVIEWED', `اعتماد قبل المراجعة ما اترفضش صح: ${notReviewed}`);
+
+    // الأمين بيحسب
+    await signIn('amin');
+    let row = (await listResultCyclesForTerm('2026-T1')).find((c) => c.id === cycleId)!;
+    await computeResults(row, { uid: uids.amin, name: 'مينا فايز' });
+
+    // الكنترول بيراجع
+    await signIn('assistant');
+    row = (await listResultCyclesForTerm('2026-T1')).find((c) => c.id === cycleId)!;
+    assert(row.status === 'computed', `الحالة بعد الحساب ${row.status}`);
+    await reviewResults(row, { uid: uids.assistant, name: 'مسؤول الكنترول' });
+
+    // الأمين ما يقدرش يعتمد
+    await signIn('amin');
+    row = (await listResultCyclesForTerm('2026-T1')).find((c) => c.id === cycleId)!;
+    let aminDenied = false;
+    try {
+      await approveResults(row, { uid: uids.amin, name: 'مينا فايز' });
+    } catch {
+      aminDenied = true;
+    }
+    assert(aminDenied, 'أمين الخدمة قدر يعتمد النتائج');
+
+    // الأب يعتمد
+    await signIn('priest');
+    row = (await listResultCyclesForTerm('2026-T1')).find((c) => c.id === cycleId)!;
+    assert(row.status === 'reviewed', `الحالة قبل الاعتماد ${row.status}`);
+    await approveResults(row, { uid: uids.priest, name: 'القمص يوحنا' });
+
+    // اعتماد تاني على نفس النسخة → STALE_STATE
+    let stale = '';
+    try {
+      await approveResults(row, { uid: uids.priest, name: 'القمص يوحنا' });
+    } catch (e) {
+      stale = (e as { code?: string }).code ?? (e as Error).message;
+    }
+    assert(stale === 'STALE_STATE', `الاعتماد المكرر ما اترفضش بـSTALE_STATE: ${stale}`);
+
+    // النشر
+    await signIn('amin');
+    row = (await listResultCyclesForTerm('2026-T1')).find((c) => c.id === cycleId)!;
+    await publishResults(row, { uid: uids.amin, name: 'مينا فايز' });
+
+    // تصحيح بعد الاعتماد: إعادة حساب بمراجعة واعتماد جديدين
+    await signIn('priest');
+    row = (await listResultCyclesForTerm('2026-T1')).find((c) => c.id === cycleId)!;
+    assert(row.status === 'published', `الحالة بعد النشر ${row.status}`);
+    await recomputeResults(row, { uid: uids.priest, name: 'القمص يوحنا' }, 'تصحيح درجة مادة بعد الاعتماد');
+    await signIn('assistant');
+    row = (await listResultCyclesForTerm('2026-T1')).find((c) => c.id === cycleId)!;
+    await reviewResults(row, { uid: uids.assistant, name: 'مسؤول الكنترول' });
+    await signIn('priest');
+    row = (await listResultCyclesForTerm('2026-T1')).find((c) => c.id === cycleId)!;
+    await approveResults(row, { uid: uids.priest, name: 'القمص يوحنا' });
+
+    const final = (await listResultCyclesForTerm('2026-T1')).find((c) => c.id === cycleId)!;
+    assert(final.status === 'approved', `الحالة النهائية ${final.status}`);
+    assert((final.history ?? []).length >= 6, `سجل الانتقالات ${(final.history ?? []).length} مش ٦`);
     const attempts = await listAttemptsForStudent(created[0].id);
     const open = attempts.filter((a) => a.status === 'active' || a.status === 'repeating');
     assert(open.length === 0, `لسه ${open.length} محاولة مفتوحة`);
-    return `مسؤول النظام ممنوع من الاعتماد · النسخة ${after.version} معتمدة · محاولات ${created[0].name}: ${attempts.map((a) => a.status).join(',')}`;
+    return `٦ انتقالات مسجلة · رفض NOT_REVIEWED وSTALE_STATE · النسخة ${final.version} معتمدة بعد إعادة حساب`;
   });
 
   // ---------- ١٥) أرقام التقارير ----------

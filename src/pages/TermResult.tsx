@@ -12,6 +12,11 @@ import { keepLatestAttemptRows, loadAttemptIndex } from '../lib/attempts';
 import type { CourseworkScore } from '../lib/coursework';
 import {
   approveResults,
+  computeResults,
+  reviewResults,
+  publishResults,
+  RESULT_STATUS_LABEL,
+  type ResultStatus,
   changedRows,
   latestCycle,
   listResultCyclesForTerm,
@@ -136,6 +141,9 @@ export default function TermResult() {
 
   const canSubmit = profile?.role === 'amin';
   const canApprove = profile?.role === 'priest';
+  // آلة الحالة (RF-RES-04): الحساب للأمين، المراجعة للكنترول/المساعد، الاعتماد للأب، النشر للأمين أو الأب
+  const canReview = ['assistant', 'amin', 'priest'].includes(profile?.role ?? '');
+  const canPublish = ['amin', 'priest'].includes(profile?.role ?? '');
   const termNameOf = (id: string) => terms.find((t) => t.id === id)?.name ?? id;
   const batchNameOf = (id: string) => batches.find((b) => b.id === id)?.name ?? id;
 
@@ -177,19 +185,55 @@ export default function TermResult() {
     }
   };
 
-  const approveDraft = async () => {
-    if (!profile || !draft) return;
+  // النسخة اللي عليها الدور دلوقتي: أحدث نسخة مش منشورة
+  const activeCycle =
+    batchId && cycles.length
+      ? cycles
+          .filter((c) => c.batchId === batchId && c.status !== 'published')
+          .sort((a, b) => b.version - a.version)[0] ?? null
+      : null;
+
+  const advance = async () => {
+    if (!profile || !activeCycle) return;
     setBusy(true);
     setError(null);
+    const actor = { uid: profile.uid, name: profile.name };
     try {
-      await approveResults(draft, { uid: profile.uid, name: profile.name });
-      toast.push('اتعمدت النتائج.');
+      if (activeCycle.status === 'draft') {
+        await computeResults(activeCycle, actor);
+        toast.push('اتحسبت النسخة — دور المراجعة.');
+      } else if (activeCycle.status === 'computed' || activeCycle.status === 'recomputed') {
+        await reviewResults(activeCycle, actor);
+        toast.push('اتسجلت المراجعة — دور الأب الكاهن في الاعتماد.');
+      } else if (activeCycle.status === 'reviewed') {
+        await approveResults(activeCycle, actor);
+        toast.push('اتعمدت النتائج.');
+      } else if (activeCycle.status === 'approved') {
+        await publishResults(activeCycle, actor);
+        toast.push('اتنشرت النتائج.');
+      }
       loadCycles();
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
+  };
+
+  const canAdvanceNow = (status: ResultStatus): boolean => {
+    if (status === 'draft') return canSubmit;
+    if (status === 'computed' || status === 'recomputed') return canReview;
+    if (status === 'reviewed') return canApprove;
+    if (status === 'approved') return canPublish;
+    return false;
+  };
+
+  const advanceLabel = (status: ResultStatus): string => {
+    if (status === 'draft') return 'حساب النسخة';
+    if (status === 'computed' || status === 'recomputed') return 'تسجيل المراجعة';
+    if (status === 'reviewed') return 'اعتماد النتائج';
+    if (status === 'approved') return 'نشر النتائج للدارس';
+    return '';
   };
 
   if (!settings) {
@@ -417,22 +461,27 @@ export default function TermResult() {
           )}
 
           <div className="cycle-acts">
-            {canSubmit && (
+            {canSubmit && !activeCycle && (
               <button className="btn btn-primary" onClick={sendForApproval} disabled={busy || states.length === 0}>
                 <Icon name="check" size={16} />
-                {approved ? `إرسال نسخة جديدة (${nextVersion(cycles, batchId)}) للاعتماد` : 'إرسال النتائج للاعتماد'}
+                {approved ? `إرسال نسخة جديدة (${nextVersion(cycles, batchId)})` : 'إرسال النتائج'}
               </button>
             )}
-            {canApprove && draft && (
-              <button className="btn btn-primary" onClick={approveDraft} disabled={busy}>
-                <Icon name="check" size={16} /> اعتماد النسخة {draft.version}
+            {activeCycle && canAdvanceNow(activeCycle.status) && (
+              <button className="btn btn-primary" onClick={advance} disabled={busy}>
+                <Icon name="check" size={16} /> {advanceLabel(activeCycle.status)} (نسخة {activeCycle.version})
               </button>
             )}
-            {canApprove && !draft && (
-              <p className="card-note">مفيش مسودة مستنية اعتماد في الترم ده للدفعة دي.</p>
+            {activeCycle && !canAdvanceNow(activeCycle.status) && (
+              <p className="card-note">
+                النسخة {activeCycle.version} في حالة «{RESULT_STATUS_LABEL[activeCycle.status]}» — الدور مش دورك دلوقتي.
+              </p>
+            )}
+            {canApprove && draft && draft.status === 'draft' && (
+              <p className="card-note">الاعتماد محتاج مراجعة الأول: احسب النسخة، بعدها سجّل المراجعة، وبعدها اعتمد.</p>
             )}
             {!canSubmit && !canApprove && (
-              <p className="card-note">الإرسال لأمين الخدمة، والاعتماد للأب الكاهن.</p>
+              <p className="card-note">الإرسال لأمين الخدمة، والمراجعة للكنترول، والاعتماد للأب الكاهن.</p>
             )}
           </div>
           <p className="footnote">

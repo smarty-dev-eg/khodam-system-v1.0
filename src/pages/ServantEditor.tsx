@@ -13,6 +13,7 @@ import {
   type Servant,
 } from '../lib/types';
 import { DEFAULT_ROLES, listRoles, type RoleRecord } from '../lib/roles';
+import { SERVICE_ROLE_GROUPS, serviceRoleLabel } from '../lib/serviceRoles';
 
 const ACCOUNT_TYPES = ['خادم', 'أمين مساعد إعداد خدام', 'أمين خدمة إعداد الخدام', 'آباء الكنيسة'];
 const ACCOUNT_STATUS: { value: Servant['accountStatus']; label: string }[] = [
@@ -48,6 +49,7 @@ export default function ServantEditor() {
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
   const [accountType, setAccountType] = useState(ACCOUNT_TYPES[0]);
+  const [serviceRole, setServiceRole] = useState<string>('');
   const [accountStatus, setAccountStatus] = useState<Servant['accountStatus']>('pending');
   const [mfa, setMfa] = useState(false);
   const [subjects, setSubjects] = useState<string[]>([]);
@@ -97,6 +99,7 @@ export default function ServantEditor() {
         setPhone(s.phone ?? '');
         setEmail(s.email ?? '');
         setAccountType(s.accountType ?? ACCOUNT_TYPES[0]);
+        setServiceRole(s.serviceRole ?? '');
         setAccountStatus(s.accountStatus ?? 'pending');
         setMfa(Boolean(s.mfa));
         setSubjects(s.subjects ?? []);
@@ -163,6 +166,7 @@ export default function ServantEditor() {
           phone: phone.trim(),
           email: email.trim(),
           accountType,
+          ...(serviceRole ? { serviceRole } : {}),
           accountStatus,
           mfa,
           subjects,
@@ -247,6 +251,30 @@ export default function ServantEditor() {
                 البريد الإلكتروني / معرف الدخول <span style={{ color: 'var(--bad)' }}>*</span>
               </label>
               <input id="sv-email" type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} />
+            </div>
+            <div className="form-group">
+              <label htmlFor="sv-service-role">دور الخدمة</label>
+              <select
+                id="sv-service-role"
+                value={serviceRole}
+                onChange={(e) => setServiceRole(e.target.value)}
+              >
+                <option value="">من غير دور محدد</option>
+                {SERVICE_ROLE_GROUPS.map((group) => (
+                  <optgroup key={group.title} label={group.title}>
+                    {group.roles.map((r) => (
+                      <option key={r.key} value={r.key}>
+                        {r.label}
+                      </option>
+                    ))}
+                  </optgroup>
+                ))}
+              </select>
+              <p className="role-desc">
+                الدور تكليف مش فئة: أي خادم ممكن يتكلف أي دور، والصلاحية الفعلية بتيجي من
+                الأدوار والصلاحيات تحت.
+                {serviceRole ? ` — المختار: ${serviceRoleLabel(serviceRole)}` : ''}
+              </p>
             </div>
             <div className="form-group">
               <label htmlFor="sv-type">نوع الحساب</label>

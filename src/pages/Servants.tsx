@@ -4,6 +4,7 @@ import { listServantRecords } from '../lib/data';
 import { useAuth, can } from '../lib/auth';
 import { PERMISSION_ACTIONS, PERMISSION_RESOURCES, SERVANT_ROLES, type Servant } from '../lib/types';
 import Icon from '../components/Icon';
+import { serviceRoleLabel } from '../lib/serviceRoles';
 
 const SCOPE_LABEL: Record<Servant['scope'], string> = {
   assigned: 'المكلف به فقط',
@@ -122,7 +123,7 @@ export default function Servants() {
                         {s.code}
                       </span>
                     </td>
-                    <td data-label="نوع الحساب">{s.accountType}</td>
+                    <td data-label="دور الخدمة">{serviceRoleLabel(s.serviceRole)}</td>
                     <td data-label="الأدوار">
                       {s.roles?.length ? s.roles.map(roleLabel).join(' · ') : '—'}
                     </td>
